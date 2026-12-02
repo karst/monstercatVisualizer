@@ -1,0 +1,23 @@
+services:
+  visualizer:
+    build: .
+    container_name: monstercat-visualizer
+    ports:
+      - "8080:80"
+    volumes:
+      - ./:/usr/share/nginx/html:ro
+    restart: unless-stopped
+
+  uploader:
+    image: node:20-alpine
+    container_name: monstercat-uploader
+    working_dir: /app
+    command: node /app/upload-server.js
+    environment:
+      - PORT=3001
+      - VISUALIZER_DIR=/app
+      - UPLOAD_PASSWORD=<ADDYOURS>
+    volumes:
+      - ./:/app
+    network_mode: "service:visualizer"
+    restart: unless-stopped
