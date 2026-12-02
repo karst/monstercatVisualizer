@@ -1,0 +1,339 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Edit / Delete Track - Monstercat Visualizer</title>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400&display=swap">
+    <script src="./settings.js"></script>
+    <style>
+        * { box-sizing: border-box; font-family: 'Montserrat', sans-serif; font-weight: 400; }
+        body {
+            margin: 0;
+            padding: 20px;
+            background: #141414;
+            color: #eee;
+        }
+        h1 { font-size: 20px; margin: 0 0 16px; }
+        .field { margin-bottom: 14px; display: flex; flex-direction: column; gap: 6px; }
+        .checkbox-row {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            margin-bottom: 14px;
+            font-size: 13px;
+            color: #ccc;
+        }
+        .checkbox-row input { width: auto; margin: 0; }
+        label { font-size: 14px; color: #ccc; }
+        input, select, button {
+            padding: 10px 12px;
+            font-size: 14px;
+            border-radius: 6px;
+            border: 1px solid rgba(255, 255, 255, 0.22);
+            background: #222;
+            color: #fff;
+        }
+        .cover-preview {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            margin-bottom: 14px;
+            padding: 10px;
+            border-radius: 8px;
+            background: #1c1c1c;
+            border: 1px solid rgba(255, 255, 255, 0.12);
+        }
+        .cover-preview img {
+            width: 64px;
+            height: 64px;
+            object-fit: cover;
+            border-radius: 4px;
+            background: #0c0c0c;
+        }
+        .cover-meta { font-size: 12px; color: #aaa; word-break: break-all; }
+        .actions { display: flex; gap: 10px; margin-top: 8px; }
+        button { flex: 1; background: #2e2e2e; cursor: pointer; }
+        button:hover { background: #3d3d3d; }
+        button.danger {
+            background: #471818;
+            border-color: rgba(255, 110, 110, 0.35);
+            color: #ffd4d4;
+        }
+        button.danger:hover { background: #612020; }
+        #status { margin-top: 12px; font-size: 13px; min-height: 20px; white-space: pre-wrap; }
+    </style>
+</head>
+
+<body>
+    <h1>Edit or Delete Track</h1>
+
+    <form id="editForm" enctype="multipart/form-data">
+        <div class="field">
+            <label for="password">Password</label>
+            <input id="password" name="password" type="password" required autocomplete="current-password" />
+        </div>
+
+        <div class="field">
+            <label for="trackSelect">Select Track</label>
+            <select id="trackSelect" name="trackIndex" required></select>
+        </div>
+
+        <div class="cover-preview">
+            <img id="currentCoverImg" src="./cover/mcat.png" alt="Current cover art" />
+            <div class="cover-meta">
+                <div>Current cover: <span id="currentCoverPath">./cover/mcat.png</span></div>
+                <div>Audio file: <span id="currentAudioPath">-</span></div>
+            </div>
+        </div>
+
+        <div class="field">
+            <label for="artist">Artist</label>
+            <input id="artist" name="artist" type="text" required />
+        </div>
+
+        <div class="field">
+            <label for="title">Title</label>
+            <input id="title" name="title" type="text" required />
+        </div>
+
+        <div class="field">
+            <label for="additional">Additional</label>
+            <input id="additional" name="additional" type="text" placeholder="Leave blank for false (e.g. VIP, Remix)" />
+        </div>
+
+        <div class="field">
+            <label for="genre">Genre</label>
+            <select id="genre" name="genre" required></select>
+        </div>
+
+        <div class="field">
+            <label for="coverFile">Replace Cover Art (Optional)</label>
+            <input id="coverFile" name="coverFile" type="file" accept="image/*" />
+        </div>
+
+        <label class="checkbox-row">
+            <input id="deleteFilesCheckbox" type="checkbox" />
+            <span>Also delete audio and custom cover files from disk when deleting track</span>
+        </label>
+
+        <div class="actions">
+            <button id="saveBtn" type="submit">Save Changes</button>
+            <button id="deleteBtn" type="button" class="danger">Delete Track</button>
+        </div>
+    </form>
+
+    <div id="status"></div>
+
+    <script>
+        const trackSelect = document.getElementById("trackSelect");
+        const genreSelect = document.getElementById("genre");
+        const artistInput = document.getElementById("artist");
+        const titleInput = document.getElementById("title");
+        const additionalInput = document.getElementById("additional");
+        const coverFileInput = document.getElementById("coverFile");
+        const currentCoverImg = document.getElementById("currentCoverImg");
+        const currentCoverPath = document.getElementById("currentCoverPath");
+        const currentAudioPath = document.getElementById("currentAudioPath");
+        const deleteFilesCheckbox = document.getElementById("deleteFilesCheckbox");
+        const editForm = document.getElementById("editForm");
+        const saveBtn = document.getElementById("saveBtn");
+        const deleteBtn = document.getElementById("deleteBtn");
+        const statusEl = document.getElementById("status");
+
+        let tracksCache = [];
+
+        function populateGenres(genres) {
+            genreSelect.innerHTML = "";
+            genres.forEach((genre) => {
+                const opt = document.createElement("option");
+                opt.value = genre;
+                opt.textContent = genre;
+                genreSelect.appendChild(opt);
+            });
+        }
+
+        function fillTrackForm(track) {
+            if (!track) return;
+            artistInput.value = track.Artist || "";
+            titleInput.value = track.Title || "";
+            additionalInput.value = track.Additional || "";
+            genreSelect.value = track.Genre && [...genreSelect.options].some((o) => o.value === track.Genre)
+                ? track.Genre
+                : "Default";
+            coverFileInput.value = "";
+            const coverSrc = track.Cover || "./cover/mcat.png";
+            currentCoverImg.src = coverSrc;
+            currentCoverPath.textContent = coverSrc;
+            currentAudioPath.textContent = track.Audio || "-";
+        }
+
+        function populateTracks(tracks, preferredIndex = null) {
+            tracksCache = tracks;
+            trackSelect.innerHTML = "";
+
+            tracks.forEach((tr) => {
+                const opt = document.createElement("option");
+                opt.value = String(tr.index);
+                opt.textContent = `${tr.Artist ? tr.Artist + " - " : ""}${tr.Title}`;
+                trackSelect.appendChild(opt);
+            });
+
+            if (tracks.length > 0) {
+                const match = preferredIndex
+                    ? tracks.find((t) => t.index === Number(preferredIndex)) || tracks[0]
+                    : tracks[0];
+                trackSelect.value = String(match.index);
+                fillTrackForm(match);
+            } else {
+                artistInput.value = "";
+                titleInput.value = "";
+                additionalInput.value = "";
+                currentCoverImg.src = "./cover/mcat.png";
+                currentCoverPath.textContent = "./cover/mcat.png";
+                currentAudioPath.textContent = "-";
+            }
+        }
+
+        async function loadTracks(preferredIndex = null) {
+            try {
+                const res = await fetch("/api/tracks", { cache: "no-store" });
+                if (res.ok) {
+                    const data = await res.json();
+                    populateGenres(Array.isArray(data.genres) && data.genres.length ? data.genres : ["Default"]);
+                    populateTracks(Array.isArray(data.tracks) ? data.tracks : [], preferredIndex);
+                    return;
+                }
+            } catch (_) {}
+
+            // Fallback to local settings.js if /api/tracks is unavailable
+            const fallbackGenres = (typeof settings !== "undefined" && settings.genreColors)
+                ? Object.keys(settings.genreColors)
+                : ["Default"];
+            populateGenres(fallbackGenres);
+
+            const fallbackTracks = [];
+            if (typeof songList !== "undefined" && Array.isArray(songList)) {
+                songList.forEach((item, idx) => {
+                    if (idx === 0 || !item || item.Info || !item.Title) return;
+                    fallbackTracks.push({
+                        index: idx,
+                        Artist: item.Artist || "",
+                        Title: item.Title || "",
+                        Additional: item.Additional === false ? "" : String(item.Additional || ""),
+                        Audio: item.Audio || "",
+                        Cover: item.Cover || "./cover/mcat.png",
+                        Genre: item.Genre || "Default"
+                    });
+                });
+            }
+            populateTracks(fallbackTracks, preferredIndex);
+        }
+
+        trackSelect.addEventListener("change", () => {
+            const selected = tracksCache.find((t) => t.index === Number(trackSelect.value));
+            fillTrackForm(selected);
+        });
+
+        coverFileInput.addEventListener("change", () => {
+            const file = coverFileInput.files && coverFileInput.files[0];
+            if (file) {
+                currentCoverImg.src = URL.createObjectURL(file);
+            }
+        });
+
+        function setBusy(busy) {
+            saveBtn.disabled = busy;
+            deleteBtn.disabled = busy;
+        }
+
+        editForm.addEventListener("submit", async (e) => {
+            e.preventDefault();
+            const chosenIdx = trackSelect.value;
+            if (!chosenIdx) return;
+
+            setBusy(true);
+            statusEl.style.color = "#ccc";
+            statusEl.textContent = "Saving changes to settings.js...";
+
+            try {
+                const formData = new FormData(editForm);
+                formData.set("action", "save");
+                formData.set("trackIndex", chosenIdx);
+
+                const res = await fetch("/api/edit", {
+                    method: "POST",
+                    body: formData
+                });
+                const data = await res.json().catch(() => ({}));
+
+                if (!res.ok) {
+                    throw new Error(data.error || `Save failed (HTTP ${res.status})`);
+                }
+
+                statusEl.style.color = "#7CFC9A";
+                statusEl.textContent = `${data.message}. Reload the visualizer to apply changes.`;
+                await loadTracks(chosenIdx);
+            } catch (err) {
+                statusEl.style.color = "#FF7B7B";
+                statusEl.textContent = err.message;
+            } finally {
+                setBusy(false);
+            }
+        });
+
+        deleteBtn.addEventListener("click", async () => {
+            const chosenIdx = trackSelect.value;
+            const passwordVal = document.getElementById("password").value;
+            if (!chosenIdx) return;
+
+            if (!passwordVal) {
+                statusEl.style.color = "#FF7B7B";
+                statusEl.textContent = "Enter your password first before deleting a track.";
+                return;
+            }
+
+            const current = tracksCache.find((t) => t.index === Number(chosenIdx));
+            const label = current ? `${current.Artist} - ${current.Title}` : "this track";
+            if (!window.confirm(`Remove "${label}" from settings.js?`)) {
+                return;
+            }
+
+            setBusy(true);
+            statusEl.style.color = "#ccc";
+            statusEl.textContent = "Deleting track...";
+
+            try {
+                const formData = new FormData();
+                formData.append("password", passwordVal);
+                formData.append("action", "delete");
+                formData.append("trackIndex", chosenIdx);
+                formData.append("deleteFiles", deleteFilesCheckbox.checked ? "true" : "false");
+
+                const res = await fetch("/api/edit", {
+                    method: "POST",
+                    body: formData
+                });
+                const data = await res.json().catch(() => ({}));
+
+                if (!res.ok) {
+                    throw new Error(data.error || `Delete failed (HTTP ${res.status})`);
+                }
+
+                statusEl.style.color = "#7CFC9A";
+                statusEl.textContent = `${data.message}. Reload the visualizer to apply changes.`;
+                await loadTracks();
+            } catch (err) {
+                statusEl.style.color = "#FF7B7B";
+                statusEl.textContent = err.message;
+            } finally {
+                setBusy(false);
+            }
+        });
+
+        loadTracks();
+    </script>
+</body>
+
+</html>

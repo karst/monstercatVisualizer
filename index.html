@@ -6,29 +6,35 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Monstercat Visualizer</title>
 
-    <script src="https://unpkg.com/audiomotion-analyzer/dist"></script>
+    <script type="module">
+        import AudioMotionAnalyzer from "https://cdn.jsdelivr.net/npm/audiomotion-analyzer@4/+esm";
+        window.AudioMotionAnalyzer = AudioMotionAnalyzer;
+        window.dispatchEvent(new Event("audiomotion-ready"));
+    </script>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400&display=swap">
     <link rel="stylesheet" href="./style.css">
 
     <script src="./settings.js"></script>
     <script defer src="./particles.js"></script>
     <script defer src="./visualizer.js"></script>
-    <script defer src="./audioExtern.js"></script>
-
+    <script defer src="./audio.js"></script>
 </head>
 
 <body style="overflow: hidden; background: #222; color: #ccc; margin: 0 auto;">
     <div id="resize"
-        style="position: absolute;top: 0px;left: 0px;width: 1920px;height: 1080px;z-index: -1;scale: 0.8;transform-origin: 0 0;transition: all 0.2s ease;">
-        <img id="bg" src="./bg/1.png" style="position: absolute; top: 0px; left: 0px; width: 1920px; height: 1080px;" />
-        <div id="bgBlack" style="position:absolute; top:0px;left:0px;width: 1920px; height: 1080px; background:#0C0C0C; opacity: 0;">
+        style="position: absolute; top: 0px; left: 0px; width: 1920px; height: 1080px; z-index: -1; scale: 0.8; transform-origin: 0 0; transition: all 0.2s ease;">
+        <img id="bg" src="./bg/1.png" alt="Background"
+            style="position: absolute; top: 0px; left: 0px; width: 1920px; height: 1080px;" />
+        <div id="bgBlack"
+            style="position: absolute; top: 0px; left: 0px; width: 1920px; height: 1080px; background: #0C0C0C; opacity: 0;">
         </div>
         <canvas id="particleCanvas"></canvas>
         <div id="visualizer"
-            style="position: absolute;width: 100%;height: 100%;top: 543px;left: 168px;transform: rotate(270deg);transform-origin: left top; z-index: 10;">
+            style="position: absolute; width: 100%; height: 100%; top: 543px; left: 168px; transform: rotate(270deg); transform-origin: left top; z-index: 10;">
         </div>
 
         <div id="flex"
-            style="position:absolute; top: 590px; left: 404px; width: 1341px; height: 191px; display:flex; flex-direction: column; justify-content: center; align-items: flex-start; z-index: 10;">
+            style="position: absolute; top: 590px; left: 404px; width: 1341px; height: 191px; display: flex; flex-direction: column; justify-content: center; align-items: flex-start; z-index: 10;">
             <div id="artist" class="bold"
                 style="font-size: 111px; white-space: nowrap; text-shadow: 2px 2px 10px black; text-align: left; margin: 0; padding: 0; line-height: 1; z-index: 10;">
             </div>
@@ -41,37 +47,506 @@
         </div>
 
         <div id="artistTest" class="bold"
-            style="position: absolute;top: 587px;left: 398px;font-size: 111px;white-space: nowrap; text-shadow: 2px 2px 10px black; opacity:0;">
+            style="position: absolute; top: 587px; left: 398px; font-size: 111px; white-space: nowrap; text-shadow: 2px 2px 10px black; opacity: 0;">
         </div>
-        <audio style="position: absolute; width: 100%; left:0px; top: 1090px;transition: all 0.2s ease;" id="audio"
-            src="" controls autoplay crossorigin="anonymous"></audio>
 
-        <img id="cover" src="./cover/mcat.png"
-            style="position: absolute;top: 593px;left: 176px;width: 191px;height: 191px; box-shadow: 2px 2px 10px black;transition:scale 0.2s cubic-bezier(.43,.19,.76,.62), transform 0.3s cubic-bezier(.43,.19,.76,.62); z-index: 10;" />
-        <img id="coverNew" src=""
-            style="position: absolute;top: 593px;left: 176px;width: 191px;height: 191px; box-shadow: 2px 2px 10px black; transition: scale 0.2s cubic-bezier(.24,.45,.63,.9), transform 0.3s cubic-bezier(.24,.45,.63,.9); transform: rotateY(270deg); opacity:0; z-index: 10;" />
+        <audio id="audio" src="" autoplay crossorigin="anonymous" style="display: none;"></audio>
+
+        <img id="cover" src="./cover/mcat.png" alt="Cover art"
+            style="position: absolute; top: 593px; left: 176px; width: 191px; height: 191px; box-shadow: 2px 2px 10px black; transition: scale 0.2s cubic-bezier(.43,.19,.76,.62), transform 0.3s cubic-bezier(.43,.19,.76,.62); z-index: 10;" />
+        <img id="coverNew" src="" alt="Next cover art"
+            style="position: absolute; top: 593px; left: 176px; width: 191px; height: 191px; box-shadow: 2px 2px 10px black; transition: scale 0.2s cubic-bezier(.24,.45,.63,.9), transform 0.3s cubic-bezier(.24,.45,.63,.9); transform: rotateY(270deg); opacity: 0; z-index: 10;" />
+
+        <div id="trackOverlay"
+            style="position: absolute; top: 32px; right: 32px; z-index: 30; display: flex; flex-direction: column; gap: 10px; min-width: 480px; max-width: 560px; padding: 14px 16px; background: rgba(12, 12, 12, 0.82); border: 1px solid rgba(255, 255, 255, 0.22); border-radius: 10px; backdrop-filter: blur(8px); font-family: 'Montserrat', sans-serif; font-weight: 400; color: #fff; opacity: 1; transition: opacity 0.35s ease; pointer-events: auto;">
+            <div style="display: flex; align-items: center; gap: 10px; width: 100%;">
+                <button id="playPauseBtn" type="button" title="Play / Pause (Space)"
+                    style="padding: 7px 14px; font-size: 16px; font-family: 'Montserrat', sans-serif; font-weight: 400; color: #fff; background: rgba(28, 28, 28, 0.95); border: 1px solid rgba(255, 255, 255, 0.25); border-radius: 6px; cursor: pointer; white-space: nowrap;">
+                    Pause
+                </button>
+                <button id="randomTrackBtn" type="button" title="Random / Next track (ArrowRight)"
+                    style="padding: 7px 14px; font-size: 16px; font-family: 'Montserrat', sans-serif; font-weight: 400; color: #fff; background: rgba(28, 28, 28, 0.95); border: 1px solid rgba(255, 255, 255, 0.25); border-radius: 6px; cursor: pointer; white-space: nowrap;">
+                    Shuffle &#10514;
+                </button>
+                <span id="timeRemaining"
+                    style="margin-left: auto; font-size: 16px; font-family: 'Montserrat', sans-serif; font-weight: 400; color: #ddd; font-variant-numeric: tabular-nums; white-space: nowrap;">
+                    -0:00
+                </span>
+            </div>
+
+            <div style="display: flex; align-items: center; gap: 10px; width: 100%;">
+                <label for="trackSelect"
+                    style="font-size: 16px; font-family: 'Montserrat', sans-serif; font-weight: 400; color: #ddd; white-space: nowrap;">
+                    Track:
+                </label>
+                <select id="trackSelect"
+                    style="flex: 1; min-width: 0; max-width: 100%; padding: 8px 12px; font-size: 16px; font-family: 'Montserrat', sans-serif; font-weight: 400; color: #fff; background: rgba(28, 28, 28, 0.95); border: 1px solid rgba(255, 255, 255, 0.25); border-radius: 6px; cursor: pointer;">
+                </select>
+            </div>
+
+            <div style="display: flex; align-items: center; width: 100%;">
+                <input id="timelineScrubber" type="range" min="0" max="100" step="0.1" value="0" aria-label="Timeline scrubber"
+                    style="width: 100%; cursor: pointer; accent-color: #ffffff;" />
+            </div>
+
+            <div style="display: flex; align-items: center; gap: 10px; width: 100%;">
+                <label for="outputVolumeSlider" aria-label="Output volume"
+                    style="display: inline-flex; align-items: center; justify-content: center; color: #ddd; cursor: pointer; flex-shrink: 0;">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+                        <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+                        <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+                    </svg>
+                </label>
+                <input id="outputVolumeSlider" type="range" min="0" max="1" step="0.01" value="1" aria-label="Output volume"
+                    style="flex: 1; cursor: pointer; accent-color: #ffffff;" />
+                <span id="outputVolumeLabel"
+                    style="min-width: 44px; text-align: right; font-size: 16px; font-family: 'Montserrat', sans-serif; font-weight: 400; color: #ddd; font-variant-numeric: tabular-nums; white-space: nowrap;">
+                    100%
+                </span>
+            </div>
+
+            <div style="display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; padding-top: 2px; font-size: 13px; font-family: 'Montserrat', sans-serif; font-weight: 400; color: rgba(221, 221, 221, 0.72);">
+                <div style="display: flex; align-items: center; gap: 8px;">
+                    <button id="openUploadBtn" type="button"
+                        style="padding: 5px 10px; font-size: 13px; font-family: 'Montserrat', sans-serif; font-weight: 400; color: #fff; background: rgba(28, 28, 28, 0.95); border: 1px solid rgba(255, 255, 255, 0.25); border-radius: 6px; cursor: pointer;">
+                        Upload Track
+                    </button>
+                    <button id="openEditBtn" type="button"
+                        style="padding: 5px 10px; font-size: 13px; font-family: 'Montserrat', sans-serif; font-weight: 400; color: #fff; background: rgba(28, 28, 28, 0.95); border: 1px solid rgba(255, 255, 255, 0.25); border-radius: 6px; cursor: pointer;">
+                        Edit / Delete
+                    </button>
+                </div>
+                <div>
+                    <span>Visualizer by&nbsp;</span>
+                    <a href="https://github.com/kaischallenberg/monstercatVisualizer" target="_blank" rel="noopener noreferrer"
+                        style="color: #fff; text-decoration: underline;">kaischallenberg</a>
+                </div>
+            </div>
+        </div>
     </div>
 
     <script>
-        // set the background image
-        if (settings.background.active)
+        // Set the background image or solid dark fallback
+        if (typeof settings !== "undefined" && settings.background && settings.background.active) {
             document.getElementById("bg").src = settings.background.image;
-        else
+        } else {
             document.getElementById("bgBlack").style.opacity = "1";
+        }
 
-
-        // rezize the background image
+        // Resize the 1920x1080 container to fit the viewport width
         const resize = document.getElementById("resize");
-        const audio = document.getElementById("audio");
 
         setInterval(() => {
             const width = window.innerWidth;
-
-            audio.style.width = width + "px";
             resize.style.scale = (width / 1920);
         }, 100);
     </script>
 
+    <script>
+        window.addEventListener("DOMContentLoaded", () => {
+            const randomBtn = document.getElementById("randomTrackBtn");
+            const playPauseBtn = document.getElementById("playPauseBtn");
+            const openUploadBtn = document.getElementById("openUploadBtn");
+            const openEditBtn = document.getElementById("openEditBtn");
+            const timeRemainingEl = document.getElementById("timeRemaining");
+            const scrubberEl = document.getElementById("timelineScrubber");
+            const volumeSliderEl = document.getElementById("outputVolumeSlider");
+            const volumeLabelEl = document.getElementById("outputVolumeLabel");
+            const coverEl = document.getElementById("cover");
+            const overlayEl = document.getElementById("trackOverlay");
+            const selectEl = document.getElementById("trackSelect");
+            const audioEl = document.getElementById("audio");
+            const HIDE_DELAY_MS = 3500;
+            let hideTimer = null;
+            let isScrubbing = false;
+            let userPaused = false;
+            let currentOutputVolume = 1;
+            let lastSettingsSnapshot = null;
+
+            if (audioEl) {
+                audioEl.volume = 1;
+            }
+
+            function syncAnalyzerOutputVolume() {
+                try {
+                    const analyzer = typeof window.audioMotion !== "undefined" ? window.audioMotion : null;
+                    if (!analyzer) return false;
+                    if (typeof analyzer.volume === "number" || "volume" in analyzer) {
+                        analyzer.volume = currentOutputVolume;
+                        return true;
+                    }
+                    return false;
+                } catch (_) {
+                    return false;
+                }
+            }
+
+            function applyOutputVolume(vol) {
+                const clamped = Math.max(0, Math.min(1, Number(vol)));
+                currentOutputVolume = Number.isFinite(clamped) ? clamped : 1;
+
+                // Keep <audio> at full volume so visualizer bar levels remain unaffected
+                if (audioEl) {
+                    audioEl.volume = 1;
+                }
+
+                syncAnalyzerOutputVolume();
+
+                if (volumeLabelEl) {
+                    volumeLabelEl.textContent = `${Math.round(currentOutputVolume * 100)}%`;
+                }
+                if (volumeSliderEl && Number(volumeSliderEl.value) !== currentOutputVolume) {
+                    volumeSliderEl.value = String(currentOutputVolume);
+                }
+            }
+
+            function formatRemainingTime(seconds) {
+                if (!Number.isFinite(seconds) || seconds < 0) return "-0:00";
+                const totalSec = Math.floor(seconds);
+                const mins = Math.floor(totalSec / 60);
+                const secs = totalSec % 60;
+                return `-${mins}:${secs < 10 ? "0" : ""}${secs}`;
+            }
+
+            function syncPlayPauseLabel() {
+                if (!playPauseBtn || !audioEl) return;
+                playPauseBtn.textContent = audioEl.paused ? "Play" : "Pause";
+            }
+
+            function syncScrubberAndRemaining() {
+                if (!audioEl) return;
+                const dur = audioEl.duration;
+                const cur = audioEl.currentTime;
+
+                if (Number.isFinite(dur) && dur > 0) {
+                    if (!isScrubbing && scrubberEl) {
+                        scrubberEl.max = String(dur);
+                        scrubberEl.value = String(cur || 0);
+                    }
+                    if (timeRemainingEl) {
+                        timeRemainingEl.textContent = formatRemainingTime(dur - (cur || 0));
+                    }
+                } else {
+                    if (!isScrubbing && scrubberEl) {
+                        scrubberEl.value = "0";
+                    }
+                    if (timeRemainingEl) {
+                        timeRemainingEl.textContent = "-0:00";
+                    }
+                }
+            }
+
+            function resumeAudioContextIfNeeded() {
+                try {
+                    const analyzer = typeof window.audioMotion !== "undefined" ? window.audioMotion : null;
+                    if (analyzer && analyzer.audioCtx && analyzer.audioCtx.state === "suspended") {
+                        analyzer.audioCtx.resume().then(() => syncAnalyzerOutputVolume()).catch(() => {});
+                    } else {
+                        syncAnalyzerOutputVolume();
+                    }
+                } catch (_) {
+                    // audioMotion not yet initialized
+                }
+            }
+
+            function togglePlayPause() {
+                if (!audioEl) return;
+                resumeAudioContextIfNeeded();
+
+                if (audioEl.paused) {
+                    userPaused = false;
+                    if (audioEl.src) {
+                        audioEl.volume = 1;
+                        audioEl.muted = false;
+                        audioEl.play().catch((err) => console.warn("Audio playback blocked or pending:", err));
+                    } else if (typeof getSong === "function") {
+                        getSong();
+                    }
+                } else {
+                    userPaused = true;
+                    audioEl.pause();
+                }
+
+                syncPlayPauseLabel();
+            }
+
+            function unlockAndPlayAudio(force = false) {
+                resumeAudioContextIfNeeded();
+                if (!force && userPaused) return;
+
+                if (audioEl && audioEl.src && audioEl.paused) {
+                    audioEl.volume = 1;
+                    audioEl.muted = false;
+                    audioEl.play().catch((err) => console.warn("Audio playback blocked or pending:", err));
+                }
+            }
+
+            async function playSpecificTrack(index) {
+                if (typeof songList === "undefined" || index < 1 || !songList[index] || !songList[index].Audio) {
+                    return;
+                }
+
+                userPaused = false;
+                song = songList[index];
+                if (selectEl) selectEl.value = String(index);
+
+                if (typeof play === "function") {
+                    await play();
+                }
+                if (typeof switchCover === "function") {
+                    switchCover(`${song.Cover ? song.Cover : "./cover/mcat.png"}`);
+                }
+                unlockAndPlayAudio(true);
+            }
+
+            function setCursorHidden(hidden) {
+                document.documentElement.style.cursor = hidden ? "none" : "default";
+                document.body.style.cursor = hidden ? "none" : "default";
+            }
+
+            function showOverlay(resetTimer = true) {
+                setCursorHidden(false);
+                if (!overlayEl) return;
+                overlayEl.style.opacity = "1";
+                overlayEl.style.pointerEvents = "auto";
+                if (hideTimer) clearTimeout(hideTimer);
+
+                if (resetTimer) {
+                    hideTimer = setTimeout(() => {
+                        const activeEl = document.activeElement;
+                        if (overlayEl && activeEl && overlayEl.contains(activeEl)) {
+                            showOverlay(true);
+                            return;
+                        }
+                        overlayEl.style.opacity = "0";
+                        overlayEl.style.pointerEvents = "none";
+                        setCursorHidden(true);
+                    }, HIDE_DELAY_MS);
+                }
+            }
+
+            function openPopupPage(pageUrl, windowName) {
+                showOverlay(true);
+                const popup = window.open(
+                    pageUrl,
+                    windowName,
+                    "width=580,height=720,resizable=yes,scrollbars=yes"
+                );
+                if (!popup) {
+                    window.location.href = pageUrl;
+                }
+            }
+
+            if (openUploadBtn) {
+                openUploadBtn.addEventListener("click", (e) => {
+                    e.stopPropagation();
+                    openPopupPage("./upload.html", "TrackUploader");
+                });
+            }
+
+            if (openEditBtn) {
+                openEditBtn.addEventListener("click", (e) => {
+                    e.stopPropagation();
+                    openPopupPage("./edit.html", "TrackEditor");
+                });
+            }
+
+            if (volumeSliderEl) {
+                volumeSliderEl.addEventListener("input", () => {
+                    applyOutputVolume(volumeSliderEl.value);
+                    showOverlay(true);
+                });
+                volumeSliderEl.addEventListener("change", () => {
+                    applyOutputVolume(volumeSliderEl.value);
+                    showOverlay(true);
+                });
+            }
+
+            if (playPauseBtn && audioEl) {
+                playPauseBtn.addEventListener("click", (e) => {
+                    e.stopPropagation();
+                    togglePlayPause();
+                    showOverlay(true);
+                });
+            }
+
+            if (scrubberEl && audioEl) {
+                scrubberEl.addEventListener("pointerdown", () => {
+                    isScrubbing = true;
+                    showOverlay(true);
+                });
+                scrubberEl.addEventListener("input", () => {
+                    isScrubbing = true;
+                    const seekTime = Number(scrubberEl.value);
+                    if (Number.isFinite(audioEl.duration) && audioEl.duration > 0 && Number.isFinite(seekTime)) {
+                        if (timeRemainingEl) {
+                            timeRemainingEl.textContent = formatRemainingTime(audioEl.duration - seekTime);
+                        }
+                    }
+                    showOverlay(true);
+                });
+                const commitScrub = () => {
+                    if (!isScrubbing) return;
+                    const seekTime = Number(scrubberEl.value);
+                    if (Number.isFinite(seekTime) && Number.isFinite(audioEl.duration) && audioEl.duration > 0) {
+                        audioEl.currentTime = Math.max(0, Math.min(audioEl.duration, seekTime));
+                    }
+                    isScrubbing = false;
+                    syncScrubberAndRemaining();
+                    showOverlay(true);
+                };
+                scrubberEl.addEventListener("change", commitScrub);
+                scrubberEl.addEventListener("pointerup", commitScrub);
+                scrubberEl.addEventListener("blur", commitScrub);
+            }
+
+            if (audioEl) {
+                audioEl.addEventListener("play", () => {
+                    userPaused = false;
+                    audioEl.volume = 1;
+                    syncAnalyzerOutputVolume();
+                    syncPlayPauseLabel();
+                    syncScrubberAndRemaining();
+                });
+                audioEl.addEventListener("pause", () => {
+                    syncPlayPauseLabel();
+                });
+                audioEl.addEventListener("timeupdate", syncScrubberAndRemaining);
+                audioEl.addEventListener("loadedmetadata", syncScrubberAndRemaining);
+                audioEl.addEventListener("durationchange", syncScrubberAndRemaining);
+                audioEl.addEventListener("ended", () => {
+                    syncPlayPauseLabel();
+                    syncScrubberAndRemaining();
+                });
+            }
+
+            // Populate dropdown from songList (index 0 is the Info object)
+            if (selectEl && typeof songList !== "undefined") {
+                songList.forEach((item, idx) => {
+                    if (idx === 0 || !item.Title) return;
+                    const option = document.createElement("option");
+                    option.value = String(idx);
+                    option.textContent = `${item.Artist ? item.Artist + " - " : ""}${item.Title}`;
+                    selectEl.appendChild(option);
+                });
+
+                // Sync dropdown selection when getSong() picks a track
+                if (typeof getSong === "function") {
+                    const origGetSong = getSong;
+                    window.getSong = async function (...args) {
+                        const res = await origGetSong.apply(this, args);
+                        if (typeof song !== "undefined" && song) {
+                            const matchedIdx = songList.findIndex((s) => s === song);
+                            if (matchedIdx > 0) selectEl.value = String(matchedIdx);
+                        }
+                        return res;
+                    };
+                }
+
+                selectEl.addEventListener("change", () => {
+                    const chosenIdx = Number(selectEl.value);
+                    if (chosenIdx > 0) {
+                        playSpecificTrack(chosenIdx);
+                    }
+                    showOverlay(true);
+                });
+
+                selectEl.addEventListener("focus", () => showOverlay(true));
+                selectEl.addEventListener("blur", () => showOverlay(true));
+            }
+
+            const triggerNext = () => {
+                userPaused = false;
+                if (typeof getSong === "function") {
+                    getSong();
+                }
+                unlockAndPlayAudio(true);
+                showOverlay(true);
+            };
+
+            if (randomBtn) {
+                randomBtn.addEventListener("mouseenter", () => {
+                    randomBtn.style.background = "rgba(45, 45, 45, 0.95)";
+                });
+                randomBtn.addEventListener("mouseleave", () => {
+                    randomBtn.style.background = "rgba(28, 28, 28, 0.95)";
+                });
+                randomBtn.addEventListener("click", (e) => {
+                    e.stopPropagation();
+                    triggerNext();
+                });
+            }
+
+            if (coverEl) {
+                coverEl.style.cursor = "pointer";
+                coverEl.title = "Click for next track";
+                coverEl.addEventListener("click", triggerNext);
+            }
+
+            document.addEventListener("pointerdown", () => {
+                unlockAndPlayAudio(false);
+            });
+
+            document.addEventListener("keydown", (e) => {
+                showOverlay(true);
+                const tag = e.target && e.target.tagName ? e.target.tagName.toUpperCase() : "";
+                const isFormControl = tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA" || tag === "BUTTON";
+
+                if (e.code === "Space") {
+                    if (!isFormControl) {
+                        e.preventDefault();
+                        togglePlayPause();
+                    }
+                    return;
+                }
+
+                unlockAndPlayAudio(false);
+                if (e.code === "ArrowRight") {
+                    triggerNext();
+                }
+            });
+
+            document.addEventListener("mousemove", () => showOverlay(true));
+            if (overlayEl) {
+                overlayEl.addEventListener("mouseenter", () => showOverlay(true));
+            }
+
+            // Watch settings.js for changes from upload.html or edit.html
+            async function checkSettingsUpdates() {
+                try {
+                    const res = await fetch(`./settings.js?t=${Date.now()}`, { cache: "no-store" });
+                    if (!res.ok) return;
+                    const text = await res.text();
+                    if (lastSettingsSnapshot === null) {
+                        lastSettingsSnapshot = text;
+                        return;
+                    }
+                    if (text !== lastSettingsSnapshot) {
+                        lastSettingsSnapshot = text;
+                        window.location.reload();
+                    }
+                } catch (_) {
+                    // Ignore transient network errors
+                }
+            }
+
+            checkSettingsUpdates();
+            setInterval(checkSettingsUpdates, 5000);
+
+            // Re-apply desired volume once audioMotion initializes
+            const volumeSyncInterval = setInterval(() => {
+                if (syncAnalyzerOutputVolume()) {
+                    clearInterval(volumeSyncInterval);
+                }
+            }, 200);
+
+            applyOutputVolume(1);
+            syncPlayPauseLabel();
+            syncScrubberAndRemaining();
+            showOverlay(true);
+        });
+    </script>
 </body>
 
 </html>
