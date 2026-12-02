@@ -6,9 +6,10 @@ The project [audioMotion-analyzer](https://github.com/hvianna/audioMotion-analyz
 
 
 # Install
-To get this running, you need a local web server. The easiest way to do this is with Visual Studio Code and the [Live Server extension](https://marketplace.visualstudio.com/items?itemName=ritwickdey.LiveServer). Opening the HTML without a web server will cause Cors to have problems opening the songs.
-
-Insert your songs into the `./audio/` folder, add a suitable cover image to `./cover/`, and adjust the `./settings.js` file.
+- Install Docker
+- Clone this github repo into a folder
+- Edit the password in `docker-compose.yml` (`LINE 19')
+- Run `docker compose up -d --build` in this folder.
 
 # Preview
 The videos below are not pre-rendered.

@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Add Track - Monstercat Visualizer</title>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400&display=swap">
+    <script src="./settings.js"></script>
+    <style>
+        * { box-sizing: border-box; font-family: 'Montserrat', sans-serif; font-weight: 400; }
+        body {
+            margin: 0;
+            padding: 20px;
+            background: #141414;
+            color: #eee;
+        }
+        h1 { font-size: 20px; margin: 0 0 16px; }
+        .field { margin-bottom: 14px; display: flex; flex-direction: column; gap: 6px; }
+        label { font-size: 14px; color: #ccc; }
+        input, select, button {
+            padding: 10px 12px;
+            font-size: 14px;
+            border-radius: 6px;
+            border: 1px solid rgba(255, 255, 255, 0.22);
+            background: #222;
+            color: #fff;
+        }
+        button {
+            margin-top: 8px;
+            background: #2e2e2e;
+            cursor: pointer;
+        }
+        button:hover { background: #3d3d3d; }
+        #status { margin-top: 12px; font-size: 13px; min-height: 20px; white-space: pre-wrap; }
+    </style>
+</head>
+
+<body>
+    <h1>Add Track to Visualizer</h1>
+
+    <form id="uploadForm" enctype="multipart/form-data">
+        <div class="field">
+            <label for="password">Password</label>
+            <input id="password" name="password" type="password" required autocomplete="current-password" />
+        </div>
+
+        <div class="field">
+            <label for="artist">Artist</label>
+            <input id="artist" name="artist" type="text" required />
+        </div>
+
+        <div class="field">
+            <label for="title">Title</label>
+            <input id="title" name="title" type="text" required />
+        </div>
+
+        <div class="field">
+            <label for="additional">Additional</label>
+            <input id="additional" name="additional" type="text" placeholder="Optional (e.g. VIP, Remix)" />
+        </div>
+
+        <div class="field">
+            <label for="genre">Genre</label>
+            <select id="genre" name="genre" required></select>
+        </div>
+
+        <div class="field">
+            <label for="songFile">Song File (MP3 / OGG / WAV)</label>
+            <input id="songFile" name="songFile" type="file" accept="audio/*" required />
+        </div>
+
+        <div class="field">
+            <label for="coverFile">Cover Art (Optional)</label>
+            <input id="coverFile" name="coverFile" type="file" accept="image/*" />
+        </div>
+
+        <button id="submitBtn" type="submit">Upload &amp; Add to settings.js</button>
+    </form>
+
+    <div id="status"></div>
+
+    <script>
+        const genreSelect = document.getElementById("genre");
+        const form = document.getElementById("uploadForm");
+        const statusEl = document.getElementById("status");
+        const submitBtn = document.getElementById("submitBtn");
+
+        const genres = (typeof settings !== "undefined" && settings.genreColors)
+            ? Object.keys(settings.genreColors)
+            : ["Default"];
+
+        genres.forEach((genre) => {
+            const opt = document.createElement("option");
+            opt.value = genre;
+            opt.textContent = genre;
+            genreSelect.appendChild(opt);
+        });
+
+        form.addEventListener("submit", async (e) => {
+            e.preventDefault();
+            submitBtn.disabled = true;
+            statusEl.style.color = "#ccc";
+            statusEl.textContent = "Uploading track and updating settings.js...";
+
+            try {
+                const formData = new FormData(form);
+                const res = await fetch("/api/upload", {
+                    method: "POST",
+                    body: formData
+                });
+                const data = await res.json().catch(() => ({}));
+
+                if (!res.ok) {
+                    throw new Error(data.error || `Upload failed (HTTP ${res.status})`);
+                }
+
+                statusEl.style.color = "#7CFC9A";
+                statusEl.textContent = data.message || "Track added! Reload the visualizer to include it.";
+                form.reset();
+            } catch (err) {
+                statusEl.style.color = "#FF7B7B";
+                statusEl.textContent = err.message;
+            } finally {
+                submitBtn.disabled = false;
+            }
+        });
+    </script>
+</body>
+
+</html>
