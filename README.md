@@ -17,7 +17,7 @@ There are two backgrounds, switched in the menu: *Stars*, and *Soda*, a port of 
 - **Share a tab**: visualizes the sound of another browser tab, such as Spotify or YouTube. Only in Chrome and Edge on a computer, and the site has to run on https or localhost. Type the names yourself, or paste "Artist - Title". The sound stays in your browser.
 - **Edit** next to the track list appears while one of your own links plays. It changes or removes the song in your browser.
 - Artist, title and cover come from the file. A missing cover is looked up on MusicBrainz / Cover Art Archive and iTunes. You can also paste a link to your own cover; it is cropped to a square.
-- **Genre** in the menu changes the genre of the song that is playing. You see the colour right away, and it counts as a vote. Three matching votes change it for everyone. A choice by the admin is final, until the admin presses *Allow votes*.
+- **Genre** in the menu shows the song that is playing in the colour of another genre, only for you. *Place vote* sends it in as the right genre. Three matching votes change it for everyone. A choice by the admin is final, until the admin presses *Allow votes*.
 - New songs get a genre from earlier votes for that song, then from other songs of the artist, then from the web. Votes are kept in `genre-votes.json`, without addresses of visitors.
 - Every genre has its own colour. Choose *Custom colour* in the genre list to give a song its own, as a code like `#FF8800`.
 

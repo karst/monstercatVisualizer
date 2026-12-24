@@ -99,9 +99,13 @@
                     style="font-size: 16px; font-family: 'Montserrat', sans-serif; font-weight: 400; color: #ddd; white-space: nowrap;">
                     Genre:
                 </label>
-                <select id="genreSelect" title="Wrong genre? Choose the right one. Three matching votes change it for everyone."
+                <select id="genreSelect" title="Try the song in the colour of another genre"
                     style="flex: none; max-width: 190px; padding: 6px 10px; font-size: 15px; font-family: 'Montserrat', sans-serif; font-weight: 400; color: #fff; background: rgba(28, 28, 28, 0.95); border: 1px solid rgba(255, 255, 255, 0.25); border-radius: 6px;">
                 </select>
+                <button id="genreVoteBtn" type="button" hidden title="Three matching votes change the genre for everyone"
+                    style="padding: 5px 10px; font-size: 13px; font-family: 'Montserrat', sans-serif; font-weight: 400; color: #fff; background: rgba(28, 28, 28, 0.95); border: 1px solid rgba(255, 255, 255, 0.25); border-radius: 6px; cursor: pointer; white-space: nowrap;">
+                    Place vote
+                </button>
                 <span id="genreStatus" class="link-status" role="status" hidden style="flex: 1; font-family: 'Montserrat', sans-serif;"></span>
                 <button id="genreUnlockBtn" type="button" hidden title="Let visitors vote on the genre of this song again"
                     style="padding: 5px 10px; font-size: 13px; font-family: 'Montserrat', sans-serif; font-weight: 400; color: #fff; background: rgba(28, 28, 28, 0.95); border: 1px solid rgba(255, 255, 255, 0.25); border-radius: 6px; cursor: pointer; white-space: nowrap;">

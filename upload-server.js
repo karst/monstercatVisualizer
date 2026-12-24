@@ -348,7 +348,7 @@ async function handleGenre(req, res, url) {
     if (!Object.keys(withNewGenres((settings && settings.genreColors) || {})).includes(genre)) {
         return sendJson(res, 400, { error: "This genre does not exist" });
     }
-    if (isAdmin && !body.vote) {
+    if (isAdmin) {
         genreIndex.decide(song, genre);
         setSharedGenre(song, genre, true);
         if (shared) shared.Color = undefined;

@@ -1,10 +1,11 @@
 // "Genre" in the menu: changes the genre of the song that is playing.
-// You see the colour right away. It counts as a vote, and three matching votes change it for everyone.
+// That is only a preview. "Place vote" sends it in, and three matching votes change it for everyone.
 (() => {
     "use strict";
     const el = (id) => document.getElementById(id);
     const select = el("genreSelect");
     const status = el("genreStatus");
+    const voteBtn = el("genreVoteBtn");
     const unlockBtn = el("genreUnlockBtn");
     const CUSTOM = "__custom";
     const picked = new Map(); // Audio -> { genre, was }: your own choices, while the list still says something else
@@ -41,9 +42,6 @@
         if (song.Color) options.push(new Option("Custom colour", CUSTOM));
         select.replaceChildren(...options);
         select.value = song.Color ? CUSTOM : genres.includes(song.Genre) ? song.Genre : "Default";
-        // Your own links always listen to you; for the shared list the admin has the last word
-        const fixed = Boolean(info && info.locked) || Boolean(song.Color);
-        select.disabled = fixed && !admin.active && !isOwn();
         unlockBtn.hidden = !(admin.active && info && info.locked && !song.Color);
         if (shownFor !== song.Audio) {
             shownFor = song.Audio;
@@ -52,6 +50,20 @@
             say("");
             load();
         }
+        showVoteButton();
+    }
+
+    const isFixed = (item) => Boolean(info && info.locked) || Boolean(item.Color) || Boolean(picked.get(item.Audio)?.fixed);
+
+    /** There is something to vote for when you chose another genre, or changed your mind after voting. */
+    function showVoteButton() {
+        const genre = select.value;
+        const before = picked.has(song.Audio) ? picked.get(song.Audio).was : song.Genre || "Default";
+        const mine = info ? info.mine : "";
+        const named = Boolean(song.Artist && song.Title);
+        const different = isOwn() ? mine !== genre && genre !== "Default" : mine ? mine !== genre : genre !== before;
+        voteBtn.textContent = admin.active ? "Set for everyone" : "Place vote";
+        voteBtn.hidden = !named || !info || genre === CUSTOM || !different || (!admin.active && isFixed(song));
     }
 
     async function load() {
@@ -66,32 +78,41 @@
         show();
     }
 
-    select.addEventListener("change", async () => {
-        const item = song;
+    // Choosing a genre only shows its colour, here and now
+    select.addEventListener("change", () => {
         const genre = select.value;
         if (genre === CUSTOM) return;
-        const own = isOwn();
-        if (own) {
-            window.ownLinks.setGenre(genre);
-        } else {
-            if (!admin.active) picked.set(item.Audio, { genre, was: picked.has(item.Audio) ? picked.get(item.Audio).was : item.Genre });
-            item.Genre = genre;
-            item.Color = undefined;
-            changeColor(genre);
-        }
         select.blur(); // lets the menu fade out again
-        if (!item.Artist || !item.Title) return; // nothing to vote on
+        if (isOwn()) {
+            window.ownLinks.setGenre(genre);
+            say("");
+            return show();
+        }
+        const first = picked.get(song.Audio) || { was: song.Genre || "Default", fixed: Boolean(song.Color) };
+        if (genre === first.was && !first.fixed) picked.delete(song.Audio);
+        else picked.set(song.Audio, { ...first, genre });
+        song.Genre = genre;
+        song.Color = undefined;
+        changeColor(genre); // also calls show()
+        if (!picked.has(song.Audio)) say("");
+        else if (isFixed(song) && !admin.active) say("Only you see this. The admin chose the genre of this song.");
+        else say("Only you see this now.");
+    });
+
+    voteBtn.addEventListener("click", async () => {
+        const item = song;
+        const genre = select.value;
+        voteBtn.blur();
+        voteBtn.disabled = true;
         const id = ++requests;
         try {
             const result = await send(item, { genre });
-            if (id !== requests) return;
+            if (id !== requests || song.Audio !== item.Audio) return;
             info = result;
             const name = genre === "Default" ? "Not set" : genre;
             if (result.changed) {
                 picked.delete(item.Audio);
                 say(result.locked ? "Changed for everyone." : `${name} has enough votes: it changed for everyone. Thanks!`);
-            } else if (result.locked) {
-                say(own ? "Changed in this browser." : "The genre of this song was chosen by the admin.");
             } else if (result.leading && result.leading.genre === genre) {
                 say(`Thanks! ${name} has ${result.leading.votes} of ${result.needed} votes.`);
             } else {
@@ -100,6 +121,8 @@
             show();
         } catch (err) {
             if (id === requests) say(err.message, true);
+        } finally {
+            voteBtn.disabled = false;
         }
     });
 
@@ -135,9 +158,7 @@
     document.addEventListener("admin", show);
 
     window.genreIndex = {
-        guess: (artist, title, additional) => api({}, queryFor({ Artist: artist, Title: title, Additional: additional })).then((data) => data.guess),
-        // A genre chosen under "Play from link" counts as a vote too
-        vote: (item, genre) => send(item, { genre, vote: true }).catch(() => { /* the song plays anyway */ })
+        guess: (artist, title, additional) => api({}, queryFor({ Artist: artist, Title: title, Additional: additional })).then((data) => data.guess)
     };
     show();
 })();
