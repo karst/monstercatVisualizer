@@ -46,7 +46,9 @@ jobs:
           for path in / /visualizer.js /spacebar.js /soda.js /settings.js /cover/mcat.png /upload.html /extension.html /tv /remote /tv.js /remote.js /qrcode.js /embed.gif /embed.mp4 /song-names-extension.zip /links.js /tab-share.js /song-names.js /genre-picker.js /find-genre.js /admin.js /genre-vote.js /api/tracks; do
             code=$(status "$path"); echo "$code $path"; [ "$code" = 200 ]
           done
-          curl -sf http://localhost:8080/ | grep -q 'content="https://localhost/embed.gif"'
+          for page in / /tv /remote $(ls *.html | sed 's|^|/|'); do
+            [ "$(curl -sf "http://localhost:8080$page" | grep -c 'property="og:image" content="https://localhost/embed.gif"')" = 1 ] || { echo "No preview on $page"; exit 1; }
+          done
           [ "$(curl -sf -A 'Mozilla/5.0 (compatible; Discordbot/2.0; +https://discordapp.com)' http://localhost:8080/ | grep -c 'og:video"')" = 0 ]
           curl -sf -A 'TelegramBot (like TwitterBot)' http://localhost:8080/ | grep -q 'content="https://localhost/embed.mp4"'
           curl -sf http://localhost:8080/tv | grep -q 'id="stage"'

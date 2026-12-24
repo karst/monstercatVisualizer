@@ -46,4 +46,4 @@ Open `/tv` on a TV and press OK. Scan the code with a phone (or open `/remote` a
 The QR codes are drawn by [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) (MIT licence).
 
 ## Preview in chat apps
-A link to the site shows a moving picture in Discord and Telegram. It is drawn by [embed/source.html](embed/source.html); `python3 embed/make.py` turns it into `embed.gif` and `embed.mp4`.
+A link to any page of the site shows a moving picture in Discord and Telegram; `nginx.conf` adds the tags to every page. It is drawn by [embed/source.html](embed/source.html); `python3 embed/make.py` turns it into `embed.gif` and `embed.mp4`.
