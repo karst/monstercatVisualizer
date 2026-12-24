@@ -1,0 +1,13 @@
+# Keep everything out of the image except the public site files
+*
+!nginx.conf
+!index.html
+!upload.html
+!edit.html
+!style.css
+!visualizer.js
+!spacebar.js
+!particles.js
+!audio.js
+!bg
+!fonts

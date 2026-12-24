@@ -5,18 +5,19 @@ services:
     ports:
       - "8080:80"
     volumes:
-      - ./:/usr/share/nginx/html:ro
+      # nginx.conf only exposes audio/, cover/ and settings.js from this folder
+      - ./:/srv/data:ro
     restart: unless-stopped
 
   uploader:
-    image: node:20-alpine
+    image: node:24-alpine
     container_name: monstercat-uploader
     working_dir: /app
     command: node /app/upload-server.js
     environment:
       - PORT=3001
       - VISUALIZER_DIR=/app
-      - UPLOAD_PASSWORD=<ADDYOURS>
+      - UPLOAD_PASSWORD=${UPLOAD_PASSWORD:?Put UPLOAD_PASSWORD in the .env file, see .env.example}
     volumes:
       - ./:/app
     network_mode: "service:visualizer"
