@@ -190,6 +190,8 @@ function findSongListBounds(raw) {
     return { arrayStart, arrayEnd };
 }
 
+const parseColor = (value) => (/^#[0-9a-f]{6}$/i.test(String(value || "").trim()) ? String(value).trim().toUpperCase() : undefined);
+
 function formatSongBlock(entry) {
     const additionalLiteral = entry.Additional === false
         ? "false"
@@ -202,7 +204,8 @@ function formatSongBlock(entry) {
         `        Additional: ${additionalLiteral},`,
         `        Audio: ${JSON.stringify(entry.Audio)},`,
         `        Cover: ${JSON.stringify(entry.Cover)},`,
-        `        Genre: ${JSON.stringify(entry.Genre)}${entry.CoverLink ? "," : ""}`,
+        `        Genre: ${JSON.stringify(entry.Genre)}${entry.Color || entry.CoverLink ? "," : ""}`,
+        ...(entry.Color ? [`        Color: ${JSON.stringify(entry.Color)}${entry.CoverLink ? "," : ""}`] : []),
         ...(entry.CoverLink ? [`        CoverLink: ${JSON.stringify(entry.CoverLink)}`] : []),
         "    },"
     ].join("\n");
@@ -271,6 +274,7 @@ function addLink(body) {
         Audio: relayed ? `./api/stream?src=${encodeURIComponent(src)}` : src,
         Cover: cover || (existing && existing.Cover) || "./cover/mcat.png",
         Genre: text("genre") || "Default",
+        Color: parseColor(body.color),
         CoverLink: keepCover ? existing.CoverLink : /^https:\/\/(music|itunes)\.apple\.com\/[^\s"'<>]+$/.test(String(body.coverLink || "")) ? body.coverLink : undefined
     };
     if (!existing) {
@@ -358,15 +362,14 @@ const server = http.createServer((req, res) => {
                     Additional: item.Additional === false ? "" : String(item.Additional || ""),
                     Audio: item.Audio || "",
                     Cover: item.Cover || "./cover/mcat.png",
-                    Genre: item.Genre || "Default"
+                    Genre: item.Genre || "Default",
+                    Color: item.Color || ""
                 });
             });
 
-            const genres = settings && settings.genreColors
-                ? Object.keys(settings.genreColors)
-                : ["Default"];
+            const genreColors = (settings && settings.genreColors) || { Default: "#FFFFFF" };
 
-            sendJson(res, 200, { tracks, genres });
+            sendJson(res, 200, { tracks, genres: Object.keys(genreColors), genreColors });
         } catch (err) {
             sendJson(res, 500, { error: err.message || "Failed to load tracks" });
         }
@@ -457,6 +460,7 @@ const server = http.createServer((req, res) => {
                     Audio: currentTrack.Audio,
                     Cover: coverRelPath,
                     Genre: genre,
+                    Color: parseColor(fields.color),
                     CoverLink: coverRelPath === currentTrack.Cover ? currentTrack.CoverLink : undefined
                 };
 
@@ -548,7 +552,8 @@ const server = http.createServer((req, res) => {
                 Additional: additionalRaw ? additionalRaw : false,
                 Audio: `./audio/${audioFilename}`,
                 Cover: coverRelPath,
-                Genre: genre
+                Genre: genre,
+                Color: parseColor(fields.color)
             };
 
             appendSongToSettingsJs(entry);

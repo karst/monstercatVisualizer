@@ -7,6 +7,7 @@
     <title>Edit / Delete Track - Monstercat Visualizer</title>
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400&display=swap">
     <script src="./settings.js"></script>
+    <script src="./genre-picker.js"></script>
     <style>
         * { box-sizing: border-box; font-family: 'Montserrat', sans-serif; font-weight: 400; }
         body {
@@ -144,24 +145,14 @@
 
         let tracksCache = [];
 
-        function populateGenres(genres) {
-            genreSelect.innerHTML = "";
-            genres.forEach((genre) => {
-                const opt = document.createElement("option");
-                opt.value = genre;
-                opt.textContent = genre;
-                genreSelect.appendChild(opt);
-            });
-        }
+        const genrePicker = createGenrePicker(genreSelect);
 
         function fillTrackForm(track) {
             if (!track) return;
             artistInput.value = track.Artist || "";
             titleInput.value = track.Title || "";
             additionalInput.value = track.Additional || "";
-            genreSelect.value = track.Genre && [...genreSelect.options].some((o) => o.value === track.Genre)
-                ? track.Genre
-                : "Default";
+            genrePicker.set(track.Genre || "Default", track.Color);
             coverFileInput.value = "";
             const coverSrc = track.Cover || "./cover/mcat.png";
             currentCoverImg.src = coverSrc;
@@ -176,7 +167,7 @@
             tracks.forEach((tr) => {
                 const opt = document.createElement("option");
                 opt.value = String(tr.index);
-                opt.textContent = `${tr.Artist ? tr.Artist + " - " : ""}${tr.Title}`;
+                opt.textContent = trackLabel(tr);
                 trackSelect.appendChild(opt);
             });
 
@@ -201,17 +192,14 @@
                 const res = await fetch("/api/tracks", { cache: "no-store" });
                 if (res.ok) {
                     const data = await res.json();
-                    populateGenres(Array.isArray(data.genres) && data.genres.length ? data.genres : ["Default"]);
+                    genrePicker.fill(data.genreColors || { Default: "#FFFFFF" });
                     populateTracks(Array.isArray(data.tracks) ? data.tracks : [], preferredIndex);
                     return;
                 }
             } catch (_) {}
 
             // Fallback to local settings.js if /api/tracks is unavailable
-            const fallbackGenres = (typeof settings !== "undefined" && settings.genreColors)
-                ? Object.keys(settings.genreColors)
-                : ["Default"];
-            populateGenres(fallbackGenres);
+            genrePicker.fill((typeof settings !== "undefined" && settings.genreColors) || { Default: "#FFFFFF" });
 
             const fallbackTracks = [];
             if (typeof songList !== "undefined" && Array.isArray(songList)) {
@@ -224,7 +212,8 @@
                         Additional: item.Additional === false ? "" : String(item.Additional || ""),
                         Audio: item.Audio || "",
                         Cover: item.Cover || "./cover/mcat.png",
-                        Genre: item.Genre || "Default"
+                        Genre: item.Genre || "Default",
+                        Color: item.Color || ""
                     });
                 });
             }
@@ -258,7 +247,10 @@
             statusEl.textContent = "Saving changes to settings.js...";
 
             try {
+                if (!genrePicker.valid) throw new Error("That is not a colour code. Use six characters, like #FF8800.");
                 const formData = new FormData(editForm);
+                formData.set("genre", genrePicker.genre);
+                formData.set("color", genrePicker.colour);
                 formData.set("action", "save");
                 formData.set("trackIndex", chosenIdx);
 
@@ -295,7 +287,7 @@
             }
 
             const current = tracksCache.find((t) => t.index === Number(chosenIdx));
-            const label = current ? `${current.Artist} - ${current.Title}` : "this track";
+            const label = current ? trackLabel(current) : "this track";
             if (!window.confirm(`Remove "${label}" from settings.js?`)) {
                 return;
             }

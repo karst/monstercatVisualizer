@@ -8,7 +8,9 @@
     const el = (id) => document.getElementById(id);
     const panel = el("linkPanel");
     const select = el("trackSelect");
-    const fields = { artist: el("linkArtist"), title: el("linkTitle"), additional: el("linkAdditional"), genre: el("linkGenre") };
+    const fields = { artist: el("linkArtist"), title: el("linkTitle"), additional: el("linkAdditional") };
+    const picker = createGenrePicker(el("linkGenre"), genreChanged);
+    let genreChosen = false; // chosen by the visitor, so the search leaves it alone
 
     let current = null; // { src, audio, cover, coverLink, coverFixed } of the loaded link
     let lookups = 0;
@@ -52,7 +54,7 @@
         links.forEach((item, i) => {
             const option = document.createElement("option");
             option.value = `link:${i}`;
-            option.textContent = [item.Artist, item.Title].filter(Boolean).join(" - ");
+            option.textContent = trackLabel(item);
             group.appendChild(option);
         });
         select.appendChild(group);
@@ -79,19 +81,19 @@
         if (!song || song.Audio !== entry.Audio) return; // another song is playing by now
         song = updated;
         showCredit(updated);
-        if (changes.Genre) changeColor(changes.Genre);
+        if ("Genre" in changes) changeColor(updated.Genre, updated.Color);
         if (changes.Cover) switchCover(changes.Cover);
     }
 
     /** Shows changed details of the song that is playing, without starting it again. */
     function showOnScreen(entry) {
         const newCover = entry.Cover !== song.Cover;
-        song = { ...song, ...entry, Audio: song.Audio };
+        song = { ...song, ...entry, Audio: song.Audio }; // Color and CoverLink are undefined in entry when not used
         el("artist").innerText = song.Artist;
         el("title").innerText = song.Title;
         el("additional").innerText = song.Additional || "";
         showCredit(song);
-        changeColor(song.Genre);
+        changeColor(song.Genre, song.Color);
         if (newCover) switchCover(song.Cover);
     }
 
@@ -122,7 +124,7 @@
         panel.hidden = !panel.hidden;
         el("openLinkBtn").setAttribute("aria-expanded", String(!panel.hidden));
         if (!panel.hidden) {
-            fields.genre.replaceChildren(...Object.keys(settings.genreColors).map((name) => new Option(name, name)));
+            if (!current) picker.fill(settings.genreColors);
             el("linkUrl").focus();
         }
     });
@@ -256,8 +258,8 @@
             el("linkCoverUrl").value = "";
             el("linkCoverRow").hidden = false;
             fields.additional.value = (known && known.Additional) || "";
-            fields.genre.value = (known && known.Genre) || matchGenre(found.genre) || "Default";
-            fields.genre.dataset.chosen = known && known.Genre !== "Default" ? "yes" : "";
+            picker.set((known && known.Genre) || matchGenre(found.genre) || "Default", known && known.Color);
+            genreChosen = Boolean(known && (known.Genre !== "Default" || known.Color));
             setCover("");
             if (known && known.Cover && known.Cover !== NO_COVER) {
                 setCover(known.Cover, known.CoverLink);
@@ -278,6 +280,13 @@
         } finally {
             button.disabled = false;
         }
+    }
+
+    // Shows a new genre or colour right away when this song is playing
+    function genreChanged() {
+        genreChosen = true;
+        if (!current || !picker.valid || !song || fileKey(song.Audio) !== fileKey(current.audio)) return;
+        updatePlaying(song, { Genre: picker.genre, Color: picker.colour || undefined });
     }
 
     // Finds the closest genre of this website for a genre name from elsewhere
@@ -311,7 +320,7 @@
         const title = fields.title.value.trim();
         const target = current;
         if (!target || !artist || !title) return;
-        const wantsGenre = () => !fields.genre.dataset.chosen && fields.genre.value === "Default";
+        const wantsGenre = () => !genreChosen && picker.genre === "Default";
         if (target.coverFixed && !wantsGenre()) return; // nothing left to look for
         const id = ++lookups;
         status("Check the details, then press Play.");
@@ -322,7 +331,7 @@
             if (!target.coverFixed) setCover(found.cover, found.link);
             const genre = matchGenre(found.genre);
             const newGenre = genre && wantsGenre();
-            if (newGenre) fields.genre.value = genre;
+            if (newGenre) picker.set(genre);
             // Play was pressed before the search was done: update the song on screen too
             if (song && song.Audio === target.audio && links.includes(song)) {
                 updatePlaying(song, { ...(newCover ? { Cover: found.cover, CoverLink: found.link || undefined } : {}), ...(newGenre ? { Genre: genre } : {}) });
@@ -340,7 +349,6 @@
         clearTimeout(coverTimer);
         coverTimer = setTimeout(ownCover, 700);
     });
-    fields.genre.addEventListener("change", () => { fields.genre.dataset.chosen = "yes"; });
     el("linkCover").addEventListener("error", () => {
         if (current && current.cover) setCover("");
     });
@@ -351,13 +359,18 @@
             status("Fill in a title first.", true);
             return null;
         }
+        if (!picker.valid) {
+            status("That is not a colour code. Use six characters, like #FF8800.", true);
+            return null;
+        }
         return {
             Artist: fields.artist.value.trim(),
             Title: title,
             Additional: fields.additional.value.trim() || false,
             Audio: current.audio,
             Cover: current.cover || NO_COVER,
-            Genre: fields.genre.value,
+            Genre: picker.genre,
+            Color: picker.colour || undefined,
             CoverLink: current.coverLink || undefined
         };
     }
@@ -393,7 +406,7 @@
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({
                     password: el("linkPassword").value, src: current.src, artist: entry.Artist, title: entry.Title,
-                    additional: entry.Additional || "", genre: entry.Genre, cover: current.cover, coverLink: current.coverLink
+                    additional: entry.Additional || "", genre: entry.Genre, color: entry.Color, cover: current.cover, coverLink: current.coverLink
                 })
             });
             const own = links.find((item) => fileKey(item.Audio) === fileKey(entry.Audio));

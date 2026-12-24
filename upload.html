@@ -7,6 +7,7 @@
     <title>Add Track - Monstercat Visualizer</title>
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400&display=swap">
     <script src="./settings.js"></script>
+    <script src="./genre-picker.js"></script>
     <style>
         * { box-sizing: border-box; font-family: 'Montserrat', sans-serif; font-weight: 400; }
         body {
@@ -86,16 +87,8 @@
         const statusEl = document.getElementById("status");
         const submitBtn = document.getElementById("submitBtn");
 
-        const genres = (typeof settings !== "undefined" && settings.genreColors)
-            ? Object.keys(settings.genreColors)
-            : ["Default"];
-
-        genres.forEach((genre) => {
-            const opt = document.createElement("option");
-            opt.value = genre;
-            opt.textContent = genre;
-            genreSelect.appendChild(opt);
-        });
+        const genrePicker = createGenrePicker(genreSelect);
+        genrePicker.fill((typeof settings !== "undefined" && settings.genreColors) || { Default: "#FFFFFF" });
 
         form.addEventListener("submit", async (e) => {
             e.preventDefault();
@@ -104,7 +97,10 @@
             statusEl.textContent = "Uploading track and updating settings.js...";
 
             try {
+                if (!genrePicker.valid) throw new Error("That is not a colour code. Use six characters, like #FF8800.");
                 const formData = new FormData(form);
+                formData.set("genre", genrePicker.genre);
+                formData.set("color", genrePicker.colour);
                 const res = await fetch("/api/upload", {
                     method: "POST",
                     body: formData
@@ -118,6 +114,7 @@
                 statusEl.style.color = "#7CFC9A";
                 statusEl.textContent = data.message || "Track added! The visualizer picks it up within a few seconds.";
                 form.reset();
+                genrePicker.set("Default");
             } catch (err) {
                 statusEl.style.color = "#FF7B7B";
                 statusEl.textContent = err.message;

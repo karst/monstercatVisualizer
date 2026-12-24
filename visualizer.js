@@ -214,11 +214,13 @@ function parseColor(color) {
     return Array.from(probe.getImageData(0, 0, 1, 1).data.slice(0, 3));
 }
 
-function changeColor(genre) {
-    const color = settings.genreColors && (settings.genreColors[genre] || settings.genreColors.Default);
+/** Uses the colour of a genre, or the song's own colour when it has one. */
+function changeColor(genre, custom) {
+    const own = parseHex(custom);
+    const color = own || (settings.genreColors && (settings.genreColors[genre] || settings.genreColors.Default));
     if (!color) return;
     particleColor = color;
-    if (settings.genreColorsActive) {
+    if (own || settings.genreColorsActive) {
         barFrom = barColor;
         barTo = parseColor(color);
         barFade = 0;

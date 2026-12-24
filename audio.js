@@ -42,7 +42,7 @@ async function play() {
 
     document.getElementById("audio").src = `${song.Audio}`
 
-    changeColor(song.Genre)
+    changeColor(song.Genre, song.Color)
 
     showCredit(song)
 

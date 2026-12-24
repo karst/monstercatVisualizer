@@ -10,6 +10,7 @@
     <link rel="stylesheet" href="./style.css">
 
     <script src="./settings.js"></script>
+    <script defer src="./genre-picker.js"></script>
     <script defer src="./particles.js"></script>
     <script defer src="./spacebar.js"></script>
     <script defer src="./visualizer.js"></script>
@@ -60,7 +61,14 @@
                 </button>
                 <button id="randomTrackBtn" type="button" title="Random / Next track (ArrowRight)"
                     style="padding: 7px 14px; font-size: 16px; font-family: 'Montserrat', sans-serif; font-weight: 400; color: #fff; background: rgba(28, 28, 28, 0.95); border: 1px solid rgba(255, 255, 255, 0.25); border-radius: 6px; cursor: pointer; white-space: nowrap;">
-                    Shuffle &#10514;
+                    Shuffle
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="margin-left: 4px; vertical-align: -2px;">
+                        <path d="M2 18h3.5a4 4 0 0 0 3.3-1.7l5.4-8.6A4 4 0 0 1 17.5 6H22"></path>
+                        <path d="M2 6h3.5a4 4 0 0 1 3.3 1.7l.9 1.5"></path>
+                        <path d="M22 18h-4.5a4 4 0 0 1-3.3-1.7l-.9-1.5"></path>
+                        <path d="M18.5 2.5 22 6l-3.5 3.5"></path>
+                        <path d="M18.5 14.5 22 18l-3.5 3.5"></path>
+                    </svg>
                 </button>
                 <span id="timeRemaining"
                     style="margin-left: auto; font-size: 16px; font-family: 'Montserrat', sans-serif; font-weight: 400; color: #ddd; font-variant-numeric: tabular-nums; white-space: nowrap;">
@@ -456,7 +464,7 @@
                     if (idx === 0 || !item.Title) return;
                     const option = document.createElement("option");
                     option.value = String(idx);
-                    option.textContent = `${item.Artist ? item.Artist + " - " : ""}${item.Title}`;
+                    option.textContent = trackLabel(item);
                     selectEl.appendChild(option);
                 });
                 document.dispatchEvent(new Event("tracklist")); // links.js adds your own links
