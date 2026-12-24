@@ -90,7 +90,7 @@
         const entry = match && links[match[1]];
         if (!entry) return;
         window.playSong(entry);
-        if (entry.Cover === NO_COVER) findCover(entry);
+        findMissing(entry);
     });
 
     /** Applies a cover (and genre) that was found after the song had already started. */
@@ -121,11 +121,20 @@
 
     const searchWeb = (artist, title) => api(`./api/lookup?artist=${encodeURIComponent(artist)}&title=${encodeURIComponent(title)}`);
 
-    // For links that were saved before a cover was found
-    async function findCover(entry) {
+    // For songs that were saved before a cover or a genre was found
+    async function findMissing(entry) {
         if (!entry.Artist) return;
-        const found = await searchWeb(entry.Artist, entry.Title).catch(() => null);
-        if (found && found.cover) updatePlaying(entry, { Cover: found.cover, CoverLink: found.link || undefined });
+        let search = null;
+        const web = () => (search = search || searchWeb(entry.Artist, entry.Title));
+        const latest = () => (song && song.Audio === entry.Audio ? song : savedLink(entry.Audio) || entry);
+        await Promise.allSettled([
+            entry.Cover === NO_COVER && web().then((found) => {
+                if (found.cover) updatePlaying(latest(), { Cover: found.cover, CoverLink: found.link || undefined });
+            }),
+            entry.Genre === "Default" && !entry.Color && findGenre({ artist: entry.Artist, title: entry.Title, additional: entry.Additional || "" }, knownGenres(), web).then((genre) => {
+                if (genre && latest().Genre === "Default" && !latest().Color) updatePlaying(latest(), { Genre: genre });
+            })
+        ]);
     }
 
     // ---- Panel ----
@@ -217,11 +226,11 @@
         const isVideo = /youtube|soundcloud/.test(found.site) && !/^music\./.test(found.site);
         song = {
             Artist: found.artist, Title: found.title, Additional: found.additional || false,
-            Audio: tabShare.newId(), Cover: found.cover || NO_COVER, Genre: matchGenre(found.genre) || "Default"
+            Audio: tabShare.newId(), Cover: found.cover || NO_COVER, Genre: matchGenre(found.genre, knownGenres()) || "Default"
         };
         showSong();
         switchCover(song.Cover);
-        if (!panel.hidden && !el("linkUrlRow").hidden) return findCover(song); // you are busy with a link: leave that alone
+        if (!panel.hidden && !el("linkUrlRow").hidden) return findMissing(song); // you are busy with a link: leave that alone
         if (!current) picker.fill(settings.genreColors);
         setTabMode(true);
         // A better cover than a video picture is welcome, and visitors may know the genre better
@@ -426,7 +435,7 @@
         fields.artist.value = found.artist || "";
         fields.title.value = found.title || "";
         fields.additional.value = (known && known.Additional) || "";
-        picker.set((known && known.Genre) || matchGenre(found.genre) || "Default", known && known.Color);
+        picker.set((known && known.Genre) || matchGenre(found.genre, knownGenres()) || "Default", known && known.Color);
         genreChosen = Boolean(known && (known.Genre !== "Default" || known.Color));
         el("linkCoverUrl").value = "";
         setCover(cover);
@@ -467,23 +476,7 @@
         }
     };
 
-    // Finds the closest genre of this website for a genre name from elsewhere
-    function matchGenre(name) {
-        const plain = (text) => String(text || "").toLowerCase().replace(/&/g, "and").replace(/[^a-z0-9]/g, "");
-        const wanted = plain(name);
-        if (!wanted) return "";
-        const known = Object.keys(settings.genreColors).filter((genre) => genre !== "Default");
-        const exact = known.find((genre) => plain(genre) === wanted);
-        if (exact) return exact;
-        const aliases = [
-            [/drumandbass|drumnbass|dnb|jungle|liquid/, "DNB"], [/hardcore|hardstyle|harddance|gabber/, "HardDance"],
-            [/drumstep/, "Drumstep"], [/dubstep|riddim|brostep/, "Dubstep"], [/futurebass/, "FutureBass"], [/glitch/, "GlitchHop"],
-            [/nudisco|disco/, "NuDisco"], [/trance/, "Trance"], [/trap/, "Trap"], [/breaks|breakbeat/, "Breaks"], [/techno/, "Techno"], [/garage|2step|ukg/, "Garage"],
-            [/electrohouse|complextro|electro$/, "Electro"], [/house/, "House"], [/electronic|dance|edm/, "Electronic"]
-        ];
-        const alias = aliases.find(([pattern, genre]) => pattern.test(wanted) && known.includes(genre));
-        return alias ? alias[1] : "";
-    }
+    const knownGenres = () => Object.keys(settings.genreColors);
 
     // Looks for a cover and genre once artist and title are known
     function lookup() {
@@ -497,32 +490,32 @@
         const artist = fields.artist.value.trim();
         const title = fields.title.value.trim();
         const target = current;
-        if (!target || !artist || !title) return;
-        const wantsGenre = () => !genreChosen && picker.genre === "Default";
-        if (target.coverFixed && genreChosen) return; // nothing left to look for
+        if (!target || !artist || !title || (target.coverFixed && genreChosen)) return;
         const id = ++lookups;
+        const stillWanted = () => id === lookups && target === current; // false once the details have changed
+        const onScreen = () => isPlaying(target.audio) && isMine(target.audio);
+        // "Electronic" from a file is a start, but a subgenre is better
+        const wantsGenre = () => !genreChosen && ["Default", "Electronic"].includes(picker.genre);
         hint();
-        try {
-            // First what visitors of this site know: this song, then its artist. The web comes last.
-            const guess = await window.genreIndex.guess(artist, title, fields.additional.value.trim()).catch(() => null);
-            if (id !== lookups || target !== current) return; // the details have changed since
-            if (guess && guess.genre in settings.genreColors && !genreChosen && (guess.from === "song" || wantsGenre())) {
-                picker.set(guess.genre);
-                if (isPlaying(target.audio) && isMine(target.audio)) updatePlaying(song, { Genre: guess.genre });
-            }
-            if (target.coverFixed && !wantsGenre()) return;
-            const found = await searchWeb(artist, title);
-            if (id !== lookups || target !== current) return;
-            const newCover = found.cover && !target.coverFixed; // a cover from the file or from you always wins
-            if (!target.coverFixed) setCover(found.cover || target.spareCover || "", found.link);
-            const genre = matchGenre(found.genre);
-            const newGenre = genre && wantsGenre();
-            if (newGenre) picker.set(genre);
+        let search = null;
+        const web = () => (search = search || searchWeb(artist, title));
+
+        async function cover() {
+            if (target.coverFixed) return;
+            const found = await web();
+            if (!stillWanted() || target.coverFixed) return; // a cover from the file or from you always wins
+            setCover(found.cover || target.spareCover || "", found.link);
             // Play was pressed before the search was done: update the song on screen too
-            if (isPlaying(target.audio) && isMine(target.audio)) {
-                updatePlaying(song, { ...(newCover ? { Cover: found.cover, CoverLink: found.link || undefined } : {}), ...(newGenre ? { Genre: genre } : {}) });
-            }
-        } catch (_) { /* no cover found: the default one stays */ }
+            if (found.cover && onScreen()) updatePlaying(song, { Cover: found.cover, CoverLink: found.link || undefined });
+        }
+        async function genre() {
+            if (!wantsGenre()) return;
+            const found = await findGenre({ artist, title, additional: fields.additional.value.trim() }, knownGenres(), web);
+            if (!found || !stillWanted() || !wantsGenre() || found === picker.genre) return;
+            picker.set(found);
+            if (onScreen()) updatePlaying(song, { Genre: found });
+        }
+        await Promise.allSettled([cover(), genre()]); // nothing found: it stays as it is
     }
 
     for (const field of [fields.artist, fields.title]) {

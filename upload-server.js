@@ -410,6 +410,8 @@ async function handleLinks(req, res, url) {
         sendJson(res, 200, await sources.details(url.searchParams.get("src")));
     } else if (req.method === "GET" && url.pathname === "/api/lookup") {
         sendJson(res, 200, await sources.lookup(url.searchParams.get("artist"), url.searchParams.get("title")));
+    } else if (req.method === "GET" && url.pathname === "/api/wiki") {
+        sendJson(res, 200, { genres: await sources.wikiGenres(...["artist", "title", "additional"].map((name) => url.searchParams.get(name))) });
     } else if (req.method === "POST" && url.pathname === "/api/link") {
         const body = await readJson(req, 4 * 1024 * 1024);
         const refused = auth.check(req, body.password);
@@ -425,7 +427,7 @@ async function handleLinks(req, res, url) {
     return true;
 }
 
-const LINK_PATHS = ["/api/stream", "/api/details", "/api/lookup", "/api/link", "/api/admin", "/api/genre"];
+const LINK_PATHS = ["/api/stream", "/api/details", "/api/lookup", "/api/wiki", "/api/link", "/api/admin", "/api/genre"];
 
 const server = http.createServer((req, res) => {
     const reqUrl = new URL(req.url, `http://${req.headers.host || "localhost"}`);

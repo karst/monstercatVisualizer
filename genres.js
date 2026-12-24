@@ -122,14 +122,19 @@ function createGenreIndex({ file, key, now = Date.now }) {
         const direct = [shared && shared.Genre, songs[k] && known(songs[k])].find(real);
         if (direct) return { genre: direct, from: "song" };
 
-        const artists = artistsOf(song.Artist);
+        // A remix sounds like its remixer: compare that name, for this song and for the others
+        const makers = (item) => {
+            const remixer = /^(.+?)(?:['’]s)?\s+(?:remix|flip|bootleg|rework|refix|edit)$/i.exec(String(item.Additional || "").trim());
+            return remixer && !/^(radio|extended|club|original|vip)$/i.test(remixer[1]) ? artistsOf(remixer[1]) : artistsOf(item.Artist);
+        };
+        const artists = makers(song);
         const total = {};
-        const add = (artist, genre) => {
-            if (real(genre) && artistsOf(artist).some((name) => artists.includes(name))) total[genre] = (total[genre] || 0) + 1;
+        const add = (item, genre) => {
+            if (real(genre) && makers(item).some((name) => artists.includes(name))) total[genre] = (total[genre] || 0) + 1;
         };
         const listed = new Set(list.map(songKey));
-        list.forEach((item) => add(item.Artist, item.Genre));
-        Object.entries(songs).forEach(([other, entry]) => { if (!listed.has(other)) add(entry.artist, known(entry)); });
+        list.forEach((item) => add(item, item.Genre));
+        Object.entries(songs).forEach(([other, entry]) => { if (!listed.has(other)) add({ Artist: entry.artist, Additional: entry.additional }, known(entry)); });
         const best = leader(total);
         return best ? { genre: best.genre, from: "artist" } : { genre: "", from: "" };
     }

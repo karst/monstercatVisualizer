@@ -8,6 +8,7 @@
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400&display=swap">
     <script src="./settings.js"></script>
     <script src="./genre-picker.js"></script>
+    <script src="./find-genre.js"></script>
     <script src="./admin.js"></script>
     <style>
         * { box-sizing: border-box; font-family: 'Montserrat', sans-serif; font-weight: 400; }
@@ -93,14 +94,16 @@
         const genrePicker = createGenrePicker(genreSelect, () => { genreChosen = true; });
         genrePicker.fill((typeof settings !== "undefined" && settings.genreColors) || { Default: "#FFFFFF" });
 
-        // Suggests a genre from earlier votes or other songs of this artist
+        // Suggests a genre, see find-genre.js
         for (const id of ["artist", "title", "additional"]) {
             document.getElementById(id).addEventListener("change", async () => {
                 const value = (name) => document.getElementById(name).value.trim();
                 if (genreChosen || !value("artist") || !value("title")) return;
-                const query = new URLSearchParams({ artist: value("artist"), title: value("title"), additional: value("additional") });
-                const data = await fetch(`./api/genre?${query}`).then((res) => res.json()).catch(() => ({}));
-                if (!genreChosen && data.guess) genrePicker.set(data.guess.genre || "Default");
+                const wanted = { artist: value("artist"), title: value("title"), additional: value("additional") };
+                const known = Object.keys(settings.genreColors);
+                const web = () => fetch(`./api/lookup?${new URLSearchParams(wanted)}`).then((res) => res.json());
+                const genre = await findGenre(wanted, known, web);
+                if (!genreChosen && value("title") === wanted.title) genrePicker.set(genre || "Default");
             });
         }
 

@@ -117,5 +117,17 @@ test("a cover is looked up, and iTunes covers come with a link", async () => {
         { artistName: "Wrong", trackName: "Moving On", artworkUrl100: "https://is1-ssl.mzstatic.com/a/100x100bb.jpg" },
         { artistName: "Stonebank", trackName: "Moving On (feat. EMEL)", artworkUrl100: "https://is1-ssl.mzstatic.com/b/100x100bb.jpg", primaryGenreName: "Electronic", trackViewUrl: "https://music.apple.com/x" }
     ] }) : json({ recordings: [] }) });
-    assert.deepStrictEqual(await sources.lookup("Stonebank", "Moving On"), { cover: "https://is1-ssl.mzstatic.com/b/600x600bb.jpg", genre: "Electronic", link: "https://music.apple.com/x" });
+    assert.deepStrictEqual(await sources.lookup("Stonebank", "Moving On"), { cover: "https://is1-ssl.mzstatic.com/b/600x600bb.jpg", link: "https://music.apple.com/x", genres: ["Electronic"] });
+});
+
+test("genres are kept without a cover, and the artist's tags fill in", async () => {
+    const json = (data) => new Response(JSON.stringify(data));
+    const id = "12345678-1234-1234-1234-123456789012";
+    const lookup = (tags) => createSources({ fetch: async (url) => {
+        if (url.includes("/artist/")) return json({ tags: [{ name: "electronic", count: 1 }, { name: "uk hardcore", count: 4 }] });
+        if (url.includes("itunes")) return json({ results: [] });
+        return json({ recordings: [{ title: "Moving On", "artist-credit": [{ name: "Stonebank", artist: { id } }], tags }] });
+    } }).lookup("Stonebank", "Moving On");
+    assert.deepStrictEqual(await lookup([{ name: "dubstep", count: 2 }]), { cover: "", link: "", genres: ["dubstep"] });
+    assert.deepStrictEqual((await lookup([])).genres, ["uk hardcore", "electronic"]);
 });

@@ -8,6 +8,31 @@
     const withNewGenres = (genreColors) => ({ ...genreColors, ...Object.fromEntries(Object.entries(NEW_GENRES).filter(([name]) => !(name in genreColors))) });
     if (typeof settings !== "undefined" && settings.genreColors) settings.genreColors = withNewGenres(settings.genreColors);
 
+    // Names from elsewhere, and the genre of this website they belong to. The first match counts.
+    const ALIASES = [
+        [/drumstep/, "Drumstep"], [/drumandbass|drumnbass|drumbass|dnb|jungle(?!terror)|liquid|neurofunk|jumpup/, "DNB"],
+        [/hardcore|hardstyle|harddance|gabber|frenchcore|rawstyle|rawphoric|hardpsy|hardtek/, "HardDance"],
+        [/dubstep|riddim|brostep|chillstep|moombahcore/, "Dubstep"], [/futurebass|kawaii/, "FutureBass"], [/glitch|neurohop/, "GlitchHop"],
+        [/disco|indiedance/, "NuDisco"], [/trance|handsup/, "Trance"], [/trap|twerk/, "Trap"], [/breaks|breakbeat/, "Breaks"],
+        [/garage|2step|ukg/, "Garage"], [/techno/, "Techno"], [/electrohouse|complextro|electro$/, "Electro"], [/house|futurerave|futurebounce/, "House"]
+    ];
+    const ELECTRONIC = /electro|dance(?!hall)|edm|synth|techno|house|trance|step$|rave|ambient|chillout|downtempo|idm|phonk|midtempo|moombah|jersey|jungle|bass$|wave$|chiptune|bigbeat/;
+    const OTHER = /punk|metal|rock|garagerock|latino|folk|jazz|country|classical/; // "post-hardcore punk" is no hard dance
+    const plain = (text) => String(text || "").toLowerCase().replace(/&/g, "and").replace(/[^a-z0-9]/g, "");
+
+    const isElectronic = (name) => !OTHER.test(plain(name)) && (ELECTRONIC.test(plain(name)) || ALIASES.some(([pattern]) => pattern.test(plain(name))));
+
+    /** The genre of this website for a genre name from elsewhere, or "". known: the genres of this website. */
+    function matchGenre(name, known) {
+        const wanted = plain(name);
+        if (!wanted) return "";
+        const exact = known.find((genre) => genre !== "Default" && plain(genre) === wanted);
+        if (exact) return exact;
+        if (OTHER.test(wanted)) return "";
+        const alias = ALIASES.find(([pattern, genre]) => pattern.test(wanted) && known.includes(genre));
+        return alias ? alias[1] : isElectronic(name) && known.includes("Electronic") ? "Electronic" : "";
+    }
+
     /** "f80", "#ff8800" and " #FF8800 " all become "#FF8800". Empty when it is not a colour code. */
     function parseHex(text) {
         const match = /^#?([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(String(text || "").trim());
@@ -99,7 +124,7 @@
         return picker;
     }
 
-    const api = { createGenrePicker, parseHex, trackLabel, withNewGenres };
+    const api = { createGenrePicker, parseHex, trackLabel, withNewGenres, matchGenre, isElectronic };
     if (typeof module !== "undefined" && module.exports) module.exports = api;
     else Object.assign(root, api);
 })(typeof window !== "undefined" ? window : globalThis);

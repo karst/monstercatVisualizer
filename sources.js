@@ -2,6 +2,7 @@
 // reads the details from the file, and looks up missing covers. Used by upload-server.js.
 "use strict";
 const { Readable } = require("stream");
+const { searchWikis } = require("./find-genre");
 
 const MAX_BYTES = 400 * 1024 * 1024;
 const MAX_STREAMS = 40;
@@ -322,22 +323,34 @@ function createSources({ fetch = globalThis.fetch, apiKey = "" } = {}) {
     const itunes = paced(3200);
     const cache = new Map();
 
+    const tagNames = (item) => [...(item?.tags || [])].sort((a, b) => b.count - a.count).filter((tag) => tag.count > 0).map((tag) => tag.name);
+
     async function searchMusicBrainz(song) {
         const quote = (text) => `"${text.replace(/["\\]/g, " ")}"`;
         const query = `recording:${quote(song.title)} AND artist:${quote(song.artist)}`;
         const data = await musicBrainz(`https://musicbrainz.org/ws/2/recording?fmt=json&limit=5&query=${encodeURIComponent(query)}`);
+        const found = { cover: "", genres: [], artistId: "" };
         for (const recording of data?.recordings || []) {
-            const artist = (recording["artist-credit"] || []).map((credit) => credit.name).join(" ");
-            if (!sameSong(song, { artist, title: recording.title })) continue;
-            const genre = (recording.tags || []).sort((a, b) => b.count - a.count)[0]?.name || "";
-            for (const release of (recording.releases || []).slice(0, 3)) {
+            const credits = recording["artist-credit"] || [];
+            if (!sameSong(song, { artist: credits.map((credit) => credit.name).join(" "), title: recording.title })) continue;
+            found.genres.push(...tagNames(recording));
+            found.artistId = found.artistId || credits[0]?.artist?.id || "";
+            for (const release of found.cover ? [] : (recording.releases || []).slice(0, 3)) {
                 const art = await coverArchive(`https://coverartarchive.org/release/${release.id}`).catch(() => null);
                 const front = (art?.images || []).find((item) => item.front);
                 const url = front && (front.thumbnails?.["500"] || front.thumbnails?.large);
-                if (url) return { cover: url.replace(/^http:/, "https:"), genre, link: "" };
+                if (url) {
+                    found.cover = url.replace(/^http:/, "https:");
+                    break;
+                }
             }
         }
-        return null;
+        return found;
+    }
+
+    async function artistGenres(id) {
+        if (!/^[0-9a-f-]{36}$/.test(id)) return [];
+        return tagNames(await musicBrainz(`https://musicbrainz.org/ws/2/artist/${id}?fmt=json&inc=tags`)).slice(0, 5);
     }
 
     async function searchItunes(song) {
@@ -351,24 +364,45 @@ function createSources({ fetch = globalThis.fetch, apiKey = "" } = {}) {
         };
     }
 
-    /** Finds a cover (and a genre, when known) for a song on the web. */
+    /** Finds a cover and genre names (most fitting first) for a song on the web. */
     async function lookup(artist, title) {
         const song = { artist: String(artist || "").slice(0, 150).trim(), title: String(title || "").slice(0, 150).trim() };
-        const none = { cover: "", genre: "", link: "" };
-        if (!song.artist || !song.title) return none;
+        if (!song.artist || !song.title) return { cover: "", link: "", genres: [] };
         const key = `${simplify(song.artist)}|${simplify(song.title)}`;
         if (cache.has(key)) return cache.get(key);
         let failed = false;
-        const attempt = (search) => search(song).catch(() => { failed = true; return null; });
-        const found = await attempt(searchMusicBrainz) || await attempt(searchItunes) || none;
-        if (!failed || found !== none) {
+        const attempt = (search) => search.catch(() => { failed = true; return null; });
+        const first = await attempt(searchMusicBrainz(song)) || { cover: "", genres: [], artistId: "" };
+        const second = first.cover && first.genres.length ? null : await attempt(searchItunes(song));
+        const genres = [...first.genres, ...(second && second.genre ? [second.genre] : [])];
+        // What the artist usually makes, when the song itself has no tags
+        if (!first.genres.length && first.artistId) genres.push(...await attempt(artistGenres(first.artistId)) || []);
+        const found = {
+            cover: first.cover || (second ? second.cover : ""),
+            link: !first.cover && second ? second.link : "",
+            genres: [...new Set(genres)].slice(0, 12)
+        };
+        if (!failed) {
             cache.set(key, found);
             if (cache.size > 500) cache.delete(cache.keys().next().value);
         }
         return found;
     }
 
-    return { stream, details, lookup };
+    const wiki = paced(500);
+    /** Genre names from the music wikis, for browsers that cannot ask them directly. */
+    async function wikiGenres(artist, title, additional) {
+        const text = (value) => String(value || "").slice(0, 150).trim();
+        const song = { artist: text(artist), title: text(title), additional: text(additional) };
+        if (!song.artist || !song.title) return [];
+        return searchWikis(song, async (url) => {
+            const data = await wiki(url);
+            if (!data) throw new SourceError("The wiki could not be reached.", 502);
+            return data;
+        });
+    }
+
+    return { stream, details, lookup, wikiGenres };
 }
 
 module.exports = { createSources, resolveLink, linkKey, parseFileName, readTags, sameSong, SourceError };

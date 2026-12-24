@@ -157,8 +157,5 @@
     document.addEventListener("songcolour", show);
     document.addEventListener("admin", show);
 
-    window.genreIndex = {
-        guess: (artist, title, additional) => api({}, queryFor({ Artist: artist, Title: title, Additional: additional })).then((data) => data.guess)
-    };
     show();
 })();

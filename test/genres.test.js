@@ -77,3 +77,10 @@ test("a visitor cannot make up an address", () => {
     assert.strictEqual(from("192.168.1.5, 172.18.0.1"), "192.168.1.5");
     assert.strictEqual(from("2001:db8:1:2:aaaa::1"), from("2001:db8:1:2:bbbb::9"));
 });
+
+test("a remix is compared with other work of the remixer", () => {
+    const index = createGenreIndex({ file: newFile(), key: "k" });
+    const list = [{ Artist: "Matduke", Title: "Other", Genre: "Dubstep" }, { Artist: "Someone", Title: "Thing", Additional: "Jalmaan Remix", Genre: "HardDance" }];
+    assert.strictEqual(index.guess(song, list).genre, "HardDance");
+    assert.strictEqual(index.guess({ ...song, Additional: "" }, list).genre, "Dubstep");
+});
