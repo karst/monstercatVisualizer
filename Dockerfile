@@ -1,4 +1,11 @@
 # One image for both containers: the website (nginx) and the upload server (node). See docker-compose.yml.
+
+# The browser extension as a download
+FROM --platform=$BUILDPLATFORM alpine AS extension
+RUN apk add --no-cache zip
+COPY extension /song-names-extension
+RUN zip -qr /song-names-extension.zip song-names-extension
+
 FROM nginx:alpine
 
 RUN apk add --no-cache nodejs
@@ -8,7 +15,8 @@ COPY upload-server.js sources.js auth.js genres.js genre-picker.js /srv/app/
 
 # Only the files listed here are public. Songs, covers and settings.js come from the folder at runtime (see nginx.conf).
 WORKDIR /srv/site
-COPY index.html upload.html edit.html style.css ./
+COPY index.html upload.html edit.html extension.html style.css ./
+COPY --from=extension /song-names-extension.zip ./
 COPY visualizer.js spacebar.js soda.js particles.js audio.js links.js tab-share.js song-names.js genre-picker.js genre-vote.js admin.js ./
 COPY bg ./bg
 COPY fonts ./fonts

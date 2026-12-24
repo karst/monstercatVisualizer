@@ -163,6 +163,7 @@
     function setTabMode(on) {
         el("linkUrlRow").hidden = on;
         el("linkPlayBtn").textContent = on ? "Show" : "Play";
+        el("extensionLink").hidden = !on || tabShare.hasExtension;
     }
 
     function openPanel() {

@@ -11,6 +11,7 @@
 
     const tabShare = {
         get active() { return stream !== null; },
+        hasExtension: false, // known once it has sent a song
         /** A new code for every song, so votes and searches know it is another one. */
         newId: () => `tab:${++count}`,
         isTab: (audio) => /^tab:/.test(audio || "")
@@ -24,6 +25,7 @@
 
     window.addEventListener("message", (event) => {
         if (event.source !== window || event.origin !== location.origin || event.data?.from !== "song-names") return;
+        tabShare.hasExtension = true;
         const data = event.data.song || {};
         if (!data.title) return;
         if (!data.playing && found && found.playing && found.tab !== data.tab) return; // another tab that is probably paused
