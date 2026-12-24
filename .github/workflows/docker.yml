@@ -43,7 +43,7 @@ jobs:
           docker compose up -d --pull never
           sleep 5
           status() { curl -s -o /dev/null -w '%{http_code}' "http://localhost:8080$1"; }
-          for path in / /visualizer.js /spacebar.js /soda.js /settings.js /cover/mcat.png /upload.html /links.js /genre-picker.js /admin.js /genre-vote.js /api/tracks; do
+          for path in / /visualizer.js /spacebar.js /soda.js /settings.js /cover/mcat.png /upload.html /links.js /tab-share.js /genre-picker.js /admin.js /genre-vote.js /api/tracks; do
             code=$(status "$path"); echo "$code $path"; [ "$code" = 200 ]
           done
           for path in /.env /docker-compose.yml /.git/HEAD /upload-server.js /sources.js /auth.js /genres.js /.admin-key /genre-votes.json /nginx.conf; do

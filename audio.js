@@ -42,6 +42,11 @@ async function play() {
 
     document.getElementById("audio").src = `${song.Audio}`
 
+    await showSong()
+}
+
+/** Puts the colour and the names of the current song on screen. */
+async function showSong() {
     changeColor(song.Genre, song.Color)
 
     showCredit(song)

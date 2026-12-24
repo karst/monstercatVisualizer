@@ -42,6 +42,9 @@
     }
 
     const savedLink = (audio) => links.find((item) => fileKey(item.Audio) === fileKey(audio));
+    const isTab = () => tabShare.isTab(current.audio);
+    // Songs whose details are yours to change: My links and a shared tab
+    const isMine = (audio) => Boolean(savedLink(audio)) || tabShare.isTab(audio);
     const isPlaying = (audio) => Boolean(song) && fileKey(song.Audio) === fileKey(audio);
 
     function saveLinks() {
@@ -71,8 +74,16 @@
 
     // "Edit" next to the track list is there while one of your own links is playing
     function showEditButton() {
-        el("editLinkBtn").hidden = !song || !savedLink(song.Audio);
+        el("editLinkBtn").hidden = !song || !(savedLink(song.Audio) || (tabShare.active && tabShare.isTab(song.Audio)));
     }
+    document.addEventListener("tabshare", () => {
+        showEditButton();
+        if (!tabShare.active && current && isTab()) {
+            closeDetails();
+            setTabMode(false);
+            status("Sharing has stopped.");
+        }
+    });
     audioEl.addEventListener("loadstart", showEditButton);
 
     select.addEventListener("change", () => {
@@ -136,6 +147,8 @@
         panel.hidden = !panel.hidden;
         el("openLinkBtn").setAttribute("aria-expanded", String(!panel.hidden));
         if (!panel.hidden) {
+            if (current && isTab()) closeDetails();
+            setTabMode(false);
             if (!current) picker.fill(settings.genreColors);
             el("linkUrl").focus();
         }
@@ -144,13 +157,77 @@
     el("editLinkBtn").addEventListener("click", () => {
         const entry = song && savedLink(song.Audio);
         if (entry) edit(entry);
+        else if (tabShare.active) editTab();
     });
 
-    /** Opens the panel with a saved song, to change or remove it. */
-    function edit(entry) {
+    // A shared tab uses the same fields as a link, without the link itself
+    function setTabMode(on) {
+        el("linkUrlRow").hidden = on;
+        el("linkPlayBtn").textContent = on ? "Show" : "Play";
+    }
+
+    function openPanel() {
         panel.hidden = false;
         el("openLinkBtn").setAttribute("aria-expanded", "true");
         if (!current) picker.fill(settings.genreColors);
+    }
+
+    function editTab() {
+        openPanel();
+        setTabMode(true);
+        const named = song.Title ? song : null;
+        showDetails("", song.Audio, named ? { artist: song.Artist, title: song.Title } : {}, named);
+        el("linkShareBtn").hidden = true;
+        fields.artist.focus();
+    }
+
+    // "Artist - Title [Label]" pasted into one of the fields, as on YouTube
+    for (const field of [fields.artist, fields.title]) {
+        field.addEventListener("paste", (e) => {
+            if (!current || !isTab()) return;
+            const text = (e.clipboardData.getData("text") || "").trim();
+            const parts = text.replace(/\s*\[[^\]]*\]\s*$/, "").split(/\s+[-–—]\s+/);
+            if (parts.length < 2) return;
+            e.preventDefault();
+            fields.artist.value = parts[0];
+            fields.title.value = parts.slice(1).join(" - ");
+            lookup();
+        });
+    }
+
+    function showTab() {
+        const entry = details();
+        if (!entry) return;
+        if (entry.Artist !== song.Artist || entry.Title !== song.Title || (entry.Additional || "") !== (song.Additional || "")) {
+            entry.Audio = current.audio = tabShare.newId(); // the tab plays another song now
+        }
+        const newCover = entry.Cover !== song.Cover;
+        song = entry;
+        showSong();
+        if (newCover) switchCover(entry.Cover);
+        if (coverTimer) ownCover();
+        if (lookupTimer) lookup();
+        sendVote(entry);
+        status("On screen. For the next song, press Edit and change the names.");
+        document.activeElement.blur();
+    }
+
+    window.linkPanel = {
+        say: (text, isError) => status(text, isError),
+        /** Shows a message about sharing a tab, in an otherwise empty panel. */
+        message(text, isError) {
+            closeDetails();
+            openPanel();
+            setTabMode(true);
+            status(text, isError);
+        },
+        editTab
+    };
+
+    /** Opens the panel with a saved song, to change or remove it. */
+    function edit(entry) {
+        openPanel();
+        setTabMode(false);
         const src = sourceOf(entry.Audio);
         el("linkUrl").value = src;
         showDetails(src, entry.Audio, { artist: entry.Artist, title: entry.Title }, entry);
@@ -161,7 +238,7 @@
         return relayed ? decodeURIComponent(relayed[1]) : audio;
     };
 
-    const hint = () => status(savedLink(current.audio) ? "Change what you like, then press Save." : "Check the details, then press Play.");
+    const hint = () => status(isTab() ? "Fill in the names, then press Show." : savedLink(current.audio) ? "Change what you like, then press Save." : "Check the details, then press Play.");
 
     // Save and Remove are only for songs that are in My links
     function showOwnButtons() {
@@ -242,7 +319,7 @@
         if (!works) return status("That link is not an image, or the site does not share it. Tip: right-click the image and copy the image address.", true);
         setCover(address);
         status("Cover set.");
-        if (isPlaying(target.audio) && savedLink(target.audio)) {
+        if (isPlaying(target.audio) && isMine(target.audio)) {
             updatePlaying(song, { Cover: address, CoverLink: undefined });
         }
     }
@@ -339,10 +416,11 @@
         current.coverFixed = Boolean(current.cover);
         for (const id of ["linkDetails", "linkCoverRow", "linkOwnActions"]) el(id).hidden = false;
         showOwnButtons();
+        el("linkShareBtn").hidden = !admin.active;
         shareLabel(songList.some((item) => item.Audio && fileKey(item.Audio) === fileKey(src)));
         lookup();
         if (found.artist) hint();
-        else status("Fill in the artist, then press Play.");
+        else status(isTab() ? "Fill in the names, then press Show." : "Fill in the artist, then press Play.");
     }
 
     // Shows a new genre or colour right away when this song is playing
@@ -360,7 +438,7 @@
 
     // For the genre list in the menu (genre-vote.js)
     window.ownLinks = {
-        has: (audio) => Boolean(savedLink(audio)),
+        has: isMine,
         setGenre(genre) {
             updatePlaying(song, { Genre: genre, Color: undefined });
             if (!current || !isPlaying(current.audio)) return;
@@ -410,7 +488,7 @@
             if (id !== lookups || target !== current) return; // the details have changed since
             if (guess && guess.genre in settings.genreColors && !genreChosen && (guess.from === "song" || wantsGenre())) {
                 picker.set(guess.genre);
-                if (isPlaying(target.audio) && savedLink(target.audio)) updatePlaying(song, { Genre: guess.genre });
+                if (isPlaying(target.audio) && isMine(target.audio)) updatePlaying(song, { Genre: guess.genre });
             }
             if (target.coverFixed && !wantsGenre()) return;
             const found = await searchWeb(artist, title);
@@ -421,7 +499,7 @@
             const newGenre = genre && wantsGenre();
             if (newGenre) picker.set(genre);
             // Play was pressed before the search was done: update the song on screen too
-            if (isPlaying(target.audio) && savedLink(target.audio)) {
+            if (isPlaying(target.audio) && isMine(target.audio)) {
                 updatePlaying(song, { ...(newCover ? { Cover: found.cover, CoverLink: found.link || undefined } : {}), ...(newGenre ? { Genre: genre } : {}) });
             }
         } catch (_) { /* no cover found: the default one stays */ }
@@ -467,6 +545,7 @@
     el("linkUrl").addEventListener("keydown", (e) => { if (e.key === "Enter") load(); });
 
     el("linkPlayBtn").addEventListener("click", () => {
+        if (current && isTab()) return showTab();
         const entry = current && details();
         if (!entry) return;
         window.playSong(entry);

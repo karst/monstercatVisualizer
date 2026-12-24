@@ -35,7 +35,7 @@
 
     /** Shows the genre of the song that is playing. */
     function show() {
-        if (!song || !song.Title) return;
+        if (!song || !song.Audio) return;
         const genres = Object.keys(settings.genreColors);
         const options = genres.map((name) => new Option(name === "Default" ? "Not set" : name, name));
         if (song.Color) options.push(new Option("Custom colour", CUSTOM));
@@ -57,6 +57,7 @@
     async function load() {
         const id = ++requests;
         const item = song;
+        if (!item.Title) return; // a shared tab without a name yet
         const found = await api({}, queryFor(item)).catch(() => null);
         if (id !== requests || !found) return;
         info = found;
@@ -79,6 +80,7 @@
             changeColor(genre);
         }
         select.blur(); // lets the menu fade out again
+        if (!item.Artist || !item.Title) return; // nothing to vote on
         const id = ++requests;
         try {
             const result = await send(item, { genre });

@@ -17,6 +17,7 @@
     <script defer src="./visualizer.js"></script>
     <script defer src="./audio.js"></script>
     <script defer src="./admin.js"></script>
+    <script defer src="./tab-share.js"></script>
     <script defer src="./links.js"></script>
     <script defer src="./genre-vote.js"></script>
 </head>
@@ -109,7 +110,7 @@
             </div>
 
             <div id="linkPanel" class="link-panel" hidden>
-                <div class="link-row">
+                <div id="linkUrlRow" class="link-row">
                     <input id="linkUrl" type="url" placeholder="Paste a Google Drive, Dropbox or direct link" aria-label="Link to a song" autocomplete="off" />
                     <button id="linkLoadBtn" type="button">Load</button>
                 </div>
@@ -165,10 +166,14 @@
             </div>
 
             <div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; width: 100%; padding-top: 2px; font-size: 13px; font-family: 'Montserrat', sans-serif; font-weight: 400; color: rgba(221, 221, 221, 0.72);">
-                <div style="display: flex; align-items: center; gap: 8px;">
+                <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px;">
                     <button id="openLinkBtn" type="button" aria-expanded="false" aria-controls="linkPanel"
                         style="padding: 5px 10px; font-size: 13px; font-family: 'Montserrat', sans-serif; font-weight: 400; color: #fff; background: rgba(28, 28, 28, 0.95); border: 1px solid rgba(255, 255, 255, 0.25); border-radius: 6px; cursor: pointer;">
                         Play from link
+                    </button>
+                    <button id="shareTabBtn" type="button" title="Visualize the sound of another browser tab, such as Spotify or YouTube"
+                        style="padding: 5px 10px; font-size: 13px; font-family: 'Montserrat', sans-serif; font-weight: 400; color: #fff; background: rgba(28, 28, 28, 0.95); border: 1px solid rgba(255, 255, 255, 0.25); border-radius: 6px; cursor: pointer;">
+                        Share a tab
                     </button>
                     <button id="backgroundBtn" type="button" title="Switch between the stars and the soda background"
                         style="padding: 5px 10px; font-size: 13px; font-family: 'Montserrat', sans-serif; font-weight: 400; color: #fff; background: rgba(28, 28, 28, 0.95); border: 1px solid rgba(255, 255, 255, 0.25); border-radius: 6px; cursor: pointer;">
@@ -304,10 +309,16 @@
                         scrubberEl.value = "0";
                     }
                     if (timeRemainingEl) {
-                        timeRemainingEl.textContent = "-0:00";
+                        timeRemainingEl.textContent = tabShare.active ? "Live" : "-0:00";
                     }
                 }
             }
+            document.addEventListener("tabshare", () => {
+                playPauseBtn.hidden = scrubberEl.disabled = tabShare.active; // a tab is paused in the tab itself
+                if (tabShare.active) selectEl.value = "";
+                syncPlayPauseLabel();
+                syncScrubberAndRemaining();
+            });
 
             function resumeAudioContextIfNeeded() {
                 try {
@@ -453,7 +464,7 @@
             }
             function showAdminButtons() {
                 openUploadBtn.hidden = openEditBtn.hidden = !admin.active;
-                document.getElementById("linkShareBtn").hidden = !admin.active;
+                document.getElementById("linkShareBtn").hidden = !admin.active || tabShare.active;
                 adminBtn.textContent = admin.active ? "Log out" : "Admin";
             }
             document.addEventListener("admin", showAdminButtons);
@@ -634,7 +645,7 @@
                 if (e.code === "Space") {
                     if (!isFormControl) {
                         e.preventDefault();
-                        togglePlayPause();
+                        if (!tabShare.active) togglePlayPause();
                     }
                     return;
                 }

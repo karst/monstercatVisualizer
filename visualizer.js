@@ -25,6 +25,7 @@ const player = (() => {
 
     source.connect(volume).connect(soundDelay).connect(audioCtx.destination);
     source.connect(barsDelay).connect(tap);
+    let live = null; // the sound of a shared tab, see tab-share.js
 
     // Speakers and Bluetooth add their own delay. If that is more than the bars need, hold back the bars instead.
     function sync() {
@@ -42,7 +43,7 @@ const player = (() => {
 
     // Browsers can leave the audio engine suspended after a page load, which would freeze sound and bars
     const wake = () => {
-        if (!audioEl.paused && audioCtx.state !== "running") audioCtx.resume().catch(() => {});
+        if ((live || !audioEl.paused) && audioCtx.state !== "running") audioCtx.resume().catch(() => {});
     };
     setInterval(wake, 1000);
     document.addEventListener("pointerdown", wake);
@@ -50,6 +51,21 @@ const player = (() => {
 
     return {
         audioCtx, tap, spaceBar,
+        get live() { return live !== null; },
+        /** audible: play it here as well. Otherwise it only moves the bars. */
+        connectStream(stream, audible) {
+            if (live) live.disconnect();
+            live = audioCtx.createMediaStreamSource(new MediaStream(stream.getAudioTracks()));
+            if (audible) live.connect(volume);
+            live.connect(audible ? barsDelay : tap); // sound we cannot hold back needs the bars as early as possible
+            audioCtx.resume().catch(() => {});
+            setTimeout(sync, 300);
+            startLiveLevel();
+        },
+        disconnectStream() {
+            if (live) live.disconnect();
+            live = null;
+        },
         samples: new Float32Array(tap.fftSize),
         get volume() { return volume.gain.value; },
         set volume(v) { volume.gain.value = v; }
@@ -130,12 +146,41 @@ audioEl.addEventListener("loadedmetadata", async () => {
     }
 });
 
+// A shared tab cannot be measured in advance: its level follows from the last minute of sound
+const LIVE_BLOCKS = 150;
+const LIVE_START_GAIN = 6; // streaming services play softer than the calibration song
+let liveBlocks = [];
+let liveTime = 0;
+
+function startLiveLevel() {
+    liveBlocks = [];
+    liveTime = 0;
+    songGain = LIVE_START_GAIN;
+}
+
+function followLiveLevel(samples, dt) {
+    liveTime += dt;
+    if (liveTime < LEVEL_BLOCK) return;
+    liveTime = 0;
+    let sum = 0;
+    for (let i = 0; i < samples.length; i += 3) sum += samples[i] * samples[i];
+    const level = 10 * Math.log10(sum / Math.ceil(samples.length / 3) + 1e-12);
+    if (level < -45) return; // silence between songs
+    liveBlocks.push(level);
+    if (liveBlocks.length > LIVE_BLOCKS) liveBlocks.shift();
+    if (liveBlocks.length < 8) return;
+    const sorted = [...liveBlocks].sort((a, b) => a - b);
+    const loud = sorted[Math.floor((sorted.length - 1) * 0.95)];
+    songGain = Math.max(-MAX_CUT, Math.min(MAX_BOOST, REFERENCE_LEVEL - loud));
+}
+
 let audioClock = 0;
 
 /** Bar levels for this frame. */
 function readLevels(dt) {
     const { audioCtx, tap, samples, spaceBar } = player;
     tap.getFloatTimeDomainData(samples);
+    if (player.live) followLiveLevel(samples, dt);
     shownGain += (songGain - shownGain) * Math.min(1, dt * 3); // no visible jump
     spaceBar.setGain(shownGain);
 
