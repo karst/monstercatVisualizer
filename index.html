@@ -13,6 +13,7 @@
     <script defer src="./genre-picker.js"></script>
     <script defer src="./particles.js"></script>
     <script defer src="./spacebar.js"></script>
+    <script defer src="./soda.js"></script>
     <script defer src="./visualizer.js"></script>
     <script defer src="./audio.js"></script>
     <script defer src="./admin.js"></script>
@@ -168,6 +169,10 @@
                     <button id="openLinkBtn" type="button" aria-expanded="false" aria-controls="linkPanel"
                         style="padding: 5px 10px; font-size: 13px; font-family: 'Montserrat', sans-serif; font-weight: 400; color: #fff; background: rgba(28, 28, 28, 0.95); border: 1px solid rgba(255, 255, 255, 0.25); border-radius: 6px; cursor: pointer;">
                         Play from link
+                    </button>
+                    <button id="backgroundBtn" type="button" title="Switch between the stars and the soda background"
+                        style="padding: 5px 10px; font-size: 13px; font-family: 'Montserrat', sans-serif; font-weight: 400; color: #fff; background: rgba(28, 28, 28, 0.95); border: 1px solid rgba(255, 255, 255, 0.25); border-radius: 6px; cursor: pointer;">
+                        Background: Stars
                     </button>
                     <button id="openUploadBtn" type="button" hidden
                         style="padding: 5px 10px; font-size: 13px; font-family: 'Montserrat', sans-serif; font-weight: 400; color: #fff; background: rgba(28, 28, 28, 0.95); border: 1px solid rgba(255, 255, 255, 0.25); border-radius: 6px; cursor: pointer;">
@@ -421,6 +426,17 @@
                     openPopupPage("./edit.html", "TrackEditor");
                 });
             }
+
+            const backgroundBtn = document.getElementById("backgroundBtn");
+            const showBackground = () => {
+                backgroundBtn.textContent = background === "soda" ? "Background: Soda" : "Background: Stars";
+            };
+            showBackground();
+            backgroundBtn.addEventListener("click", () => {
+                setBackground(background === "soda" ? "stars" : "soda");
+                showBackground();
+                backgroundBtn.blur();
+            });
 
             // Upload Track, Edit / Delete and "Add for everyone" are there for a logged-in admin only
             const adminBtn = document.getElementById("adminBtn");

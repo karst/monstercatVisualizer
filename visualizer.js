@@ -264,6 +264,20 @@ function watchSpeed(dt) {
     frames = slowFrames = 0;
 }
 
+// "stars" or "soda", chosen in the menu and remembered in this browser
+let background = "stars";
+let soda = null;
+try {
+    if (localStorage.getItem("background") === "soda") background = "soda";
+} catch (_) { /* no storage: start with the stars */ }
+
+function setBackground(name) {
+    background = name;
+    try {
+        localStorage.setItem("background", name);
+    } catch (_) { /* no storage: only for this visit */ }
+}
+
 let lastFrame = performance.now();
 
 function frame(now) {
@@ -279,7 +293,10 @@ function frame(now) {
     stageCtx.setTransform(1, 0, 0, 1, 0, 0);
     if (hasBackground) stageCtx.clearRect(0, 0, width, height);
 
-    if (settings.particles) {
+    if (background === "soda") {
+        soda = soda || Soda.createSoda();
+        soda.draw(stageCtx, dt, particleColor, player.spaceBar.bands());
+    } else if (settings.particles) {
         // Capped, so returning to a background tab does not spawn a burst
         updateField(Math.min(dt * 1000, 100));
         stageCtx.drawImage(updateBackdrop(width, height, hasBackground ? null : BASE_COLOR), 0, 0);

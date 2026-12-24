@@ -8,6 +8,8 @@ This fork expands on [kaischallenberg's Monstercat Visualizer](https://github.co
 
 The bars use the calibration of the SpaceBar plugin from [FLMonsterStars](https://github.com/karst/FLMonsterStars), see [docs/spacebar-calibration.md](docs/spacebar-calibration.md).
 
+There are two backgrounds, switched in the menu: *Stars*, and *Soda*, a port of the Fizzualizer plugin from the same project.
+
 # Songs
 - **Upload Track**: stores the song on your server (admin).
 - **Admin**: log in with the upload password to see Upload Track, Edit / Delete and "Add for everyone". You stay logged in for 30 days in that browser. After 5 wrong passwords a visitor has to wait 15 minutes.

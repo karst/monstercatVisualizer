@@ -322,6 +322,7 @@
         const shown = new Float64Array(POINTS);
         let debt = 0; // seconds of audio not yet turned into a step
         let kickLevel = 0;
+        let bands = new Float64Array(BANDS);
 
         // samples: the most recent audio, newest last. dt: seconds since the previous call.
         // age: how many seconds before the newest sample "now" is.
@@ -331,7 +332,8 @@
                 debt -= 1 / STEP_RATE;
                 const end = Math.max(adapter.winLen, samples.length - Math.round((debt + age) * sampleRate));
                 older.set(newer);
-                newer.set(plugin.step(adapter.analyse(samples, Math.min(end, samples.length))));
+                bands = adapter.analyse(samples, Math.min(end, samples.length));
+                newer.set(plugin.step(bands));
                 kickLevel = kickLevel * 0.7 + adapter.kick() * 0.3;
             }
             const f = debt * STEP_RATE;
@@ -340,7 +342,8 @@
         }
 
         // setGain: analyse the song as if it were this many dB louder. The sound itself does not change.
-        return { update, kick: () => kickLevel, setGain: adapter.setGain, fftSize: adapter.fftSize };
+        // bands: the 128 levels FL Studio would hand to a plugin.
+        return { update, kick: () => kickLevel, bands: () => bands, setGain: adapter.setGain, fftSize: adapter.fftSize };
     }
 
     // Bar length in px for a level: the plugin's Ceiling, floor thickness and height scale at 25 px per bar
