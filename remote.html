@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>Remote - Monstercat Visualizer</title>
+    <meta name="theme-color" content="#0c0c0c">
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600&display=swap">
+    <script src="./settings.js"></script>
+    <script defer src="./genre-picker.js"></script>
+    <script defer src="./admin.js"></script>
+    <script defer src="./remote.js"></script>
+    <style>
+        @font-face { font-family: "nexa"; src: url("./fonts/bold.woff") format("woff"); font-weight: 700; }
+        :root { --colour: #ffffff; --on-colour: #111; --line: rgba(255, 255, 255, 0.16); --panel: #1b1b1b; }
+        * { box-sizing: border-box; }
+        [hidden] { display: none !important; }
+        body {
+            margin: 0 auto; max-width: 520px; min-height: 100vh; color: #fff; background: #0c0c0c;
+            padding: max(16px, env(safe-area-inset-top)) max(18px, env(safe-area-inset-right)) calc(28px + env(safe-area-inset-bottom)) max(18px, env(safe-area-inset-left));
+            font: 400 16px/1.45 'Montserrat', sans-serif; -webkit-tap-highlight-color: transparent;
+        }
+        h1, h2, p { margin: 0; font-weight: 400; }
+        button, input, select { font: inherit; color: inherit; }
+        button { cursor: pointer; }
+        :focus-visible { outline: 3px solid var(--colour); outline-offset: 2px; }
+        .button, .field { min-height: 48px; padding: 0 16px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; }
+        .field { width: 100%; min-width: 0; }
+        .button.main { color: #111; background: #fff; border-color: #fff; }
+        .row { display: flex; align-items: center; gap: 10px; }
+        .quiet { color: #b4b4b4; font-size: 14px; }
+        .error { color: #ff9b9b; }
+
+        /* Connect */
+        #connect { display: flex; flex-direction: column; gap: 22px; padding-top: 5vh; }
+        #connect h1 { font: 700 34px/1.05 "nexa", sans-serif; letter-spacing: -1px; text-transform: uppercase; }
+        #connect ol { margin: 0; padding-left: 22px; color: #d6d6d6; }
+        #connect li { margin-bottom: 8px; }
+        #connect b { font-weight: 600; color: #fff; }
+        #code { font: 700 32px "nexa", sans-serif; letter-spacing: 8px; text-align: center; text-transform: uppercase; height: 68px; }
+        #code::placeholder { color: #4b4b4b; }
+
+        /* Now playing */
+        #now { position: relative; margin-top: 14px; display: flex; flex-direction: column; gap: 16px; }
+        #cover { width: 100%; max-width: 300px; aspect-ratio: 1; object-fit: cover; margin: 0 auto; border-radius: 6px; background: var(--panel); }
+        #artist { font: 700 30px/1.05 "nexa", sans-serif; letter-spacing: -1px; text-transform: uppercase; overflow-wrap: anywhere; }
+        #title { font-size: 18px; margin-top: 4px; overflow-wrap: anywhere; }
+        input[type="range"] { flex: 1; min-width: 0; height: 32px; margin: 0; accent-color: var(--colour); }
+        .time { font-size: 13px; color: #b4b4b4; font-variant-numeric: tabular-nums; min-width: 38px; }
+        .time:last-child { text-align: right; }
+        #controls { justify-content: center; gap: 22px; }
+        .round { display: grid; place-items: center; width: 60px; height: 60px; padding: 0; border-radius: 50%; background: var(--panel); border: 1px solid var(--line); }
+        #toggle { width: 78px; height: 78px; color: var(--on-colour); background: var(--colour); border: 0; transition: background-color 0.4s; }
+        .switch { display: flex; flex: 1; padding: 3px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; }
+        .switch button { flex: 1; min-height: 40px; color: #b4b4b4; background: none; border: 0; border-radius: 7px; }
+        .switch button[aria-pressed="true"] { color: #111; background: #fff; }
+        .label { width: 98px; flex: none; color: #b4b4b4; font-size: 14px; }
+
+        /* Songs */
+        #songs { margin-top: 30px; display: flex; flex-direction: column; gap: 12px; }
+        #songs h2 { font: 700 20px "nexa", sans-serif; letter-spacing: -0.4px; text-transform: uppercase; }
+        #list { margin: 0; padding: 0; list-style: none; }
+        #list li { border-bottom: 1px solid var(--line); }
+        #list button { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 60px; padding: 8px 2px; text-align: left; background: none; border: 0; }
+        #list i { flex: none; width: 5px; height: 34px; border-radius: 3px; }
+        #list span { min-width: 0; overflow-wrap: anywhere; }
+        #list small { display: block; font-size: 14px; color: #b4b4b4; }
+        #list button[aria-current="true"] .name { font-weight: 600; text-decoration: underline; text-underline-offset: 4px; text-decoration-color: var(--colour); }
+        #list .group { padding: 18px 0 6px; font-size: 14px; color: #b4b4b4; }
+    </style>
+</head>
+
+<body>
+    <main id="connect">
+        <h1>Your phone is the remote</h1>
+        <ol>
+            <li>Open the browser on your TV and go to <b id="tvAddress"></b></li>
+            <li>Press OK on the TV to start the music.</li>
+            <li>Scan the code on the TV with your camera, or type the five letters here.</li>
+        </ol>
+        <form id="codeForm" class="row" style="flex-direction: column; align-items: stretch;">
+            <input id="code" class="field" type="text" placeholder="ABCDE" aria-label="Code on the TV" maxlength="8" autocomplete="off" autocapitalize="characters" spellcheck="false" required>
+            <button id="connectBtn" class="button main" type="submit">Connect</button>
+            <p id="connectStatus" class="quiet" role="status"></p>
+        </form>
+        <a href="./" class="quiet" style="color: #fff;">Back to the visualizer</a>
+    </main>
+
+    <main id="remote" hidden>
+        <div class="row" style="justify-content: space-between;">
+            <p id="status" class="quiet" role="status"></p>
+            <button id="leave" type="button" class="quiet" style="min-height: 44px; background: none; border: 0; text-decoration: underline;">Disconnect</button>
+        </div>
+
+        <section id="now" aria-label="Now playing">
+            <img id="cover" alt="" src="./cover/mcat.png" referrerpolicy="no-referrer">
+            <div>
+                <p id="artist"></p>
+                <p id="title"></p>
+                <a id="coverCredit" class="quiet" target="_blank" rel="noopener noreferrer" style="color: #b4b4b4;" hidden>Cover: iTunes</a>
+            </div>
+            <div class="row">
+                <span id="time" class="time">0:00</span>
+                <input id="seek" type="range" min="0" max="1" step="0.1" value="0" aria-label="Position in the song">
+                <span id="duration" class="time">0:00</span>
+            </div>
+            <div id="controls" class="row">
+                <button id="restart" class="round" type="button" aria-label="Start again">
+                    <svg width="26" height="26" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M5 5h2.4v14H5zM19 5.6v12.8L9 12z"/></svg>
+                </button>
+                <button id="toggle" class="round" type="button" aria-label="Play">
+                    <svg width="36" height="36" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path id="toggleIcon" d="M7 4.5v15L20 12z"/></svg>
+                </button>
+                <button id="next" class="round" type="button" aria-label="Random next song">
+                    <svg width="26" height="26" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M16.6 5H19v14h-2.4zM5 5.6v12.8L15 12z"/></svg>
+                </button>
+            </div>
+            <div class="row">
+                <label class="label" for="volume">Volume</label>
+                <input id="volume" type="range" min="0" max="1" step="0.01" value="1">
+            </div>
+            <div class="row">
+                <label class="label" for="genre">Genre</label>
+                <select id="genre" class="field"></select>
+                <button id="vote" class="button" type="button" style="flex: none;" hidden>Place vote</button>
+            </div>
+            <p id="voteStatus" class="quiet" role="status" hidden></p>
+            <div class="row">
+                <span class="label">Background</span>
+                <div class="switch" role="group" aria-label="Background">
+                    <button type="button" data-background="stars">Stars</button>
+                    <button type="button" data-background="soda">Soda</button>
+                </div>
+            </div>
+        </section>
+
+        <section id="songs">
+            <h2>Songs</h2>
+            <form id="linkForm" class="row">
+                <input id="link" class="field" type="url" placeholder="Paste a Drive, Dropbox or direct link" aria-label="Link to a song" autocomplete="off" required>
+                <button class="button" type="submit">Play</button>
+            </form>
+            <input id="search" class="field" type="search" placeholder="Search" aria-label="Search songs">
+            <ul id="list"></ul>
+        </section>
+    </main>
+</body>
+
+</html>

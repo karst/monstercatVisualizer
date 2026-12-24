@@ -37,6 +37,7 @@
     <script defer src="./tab-share.js"></script>
     <script defer src="./links.js"></script>
     <script defer src="./genre-vote.js"></script>
+    <script defer src="./tv.js"></script>
 </head>
 
 <body style="overflow: hidden; background: #222; color: #ccc; margin: 0 auto;">
@@ -200,6 +201,10 @@
                     <button id="backgroundBtn" type="button" title="Switch between the stars and the soda background"
                         style="padding: 5px 10px; font-size: 13px; font-family: 'Montserrat', sans-serif; font-weight: 400; color: #fff; background: rgba(28, 28, 28, 0.95); border: 1px solid rgba(255, 255, 255, 0.25); border-radius: 6px; cursor: pointer;">
                         Background: Stars
+                    </button>
+                    <button id="tvBtn" type="button" title="Show the visualizer on a TV, with your phone as the remote"
+                        style="padding: 5px 10px; font-size: 13px; font-family: 'Montserrat', sans-serif; font-weight: 400; color: #fff; background: rgba(28, 28, 28, 0.95); border: 1px solid rgba(255, 255, 255, 0.25); border-radius: 6px; cursor: pointer;">
+                        TV mode
                     </button>
                     <button id="openUploadBtn" type="button" hidden
                         style="padding: 5px 10px; font-size: 13px; font-family: 'Montserrat', sans-serif; font-weight: 400; color: #fff; background: rgba(28, 28, 28, 0.95); border: 1px solid rgba(255, 255, 255, 0.25); border-radius: 6px; cursor: pointer;">
@@ -459,6 +464,10 @@
                     openPopupPage("./edit.html", "TrackEditor");
                 });
             }
+
+            document.getElementById("tvBtn").addEventListener("click", () => {
+                window.location.href = "./remote";
+            });
 
             const backgroundBtn = document.getElementById("backgroundBtn");
             const showBackground = () => {

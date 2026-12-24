@@ -43,15 +43,18 @@ jobs:
           docker compose up -d --pull never
           sleep 5
           status() { curl -s -o /dev/null -w '%{http_code}' "http://localhost:8080$1"; }
-          for path in / /visualizer.js /spacebar.js /soda.js /settings.js /cover/mcat.png /upload.html /extension.html /embed.gif /embed.mp4 /song-names-extension.zip /links.js /tab-share.js /song-names.js /genre-picker.js /find-genre.js /admin.js /genre-vote.js /api/tracks; do
+          for path in / /visualizer.js /spacebar.js /soda.js /settings.js /cover/mcat.png /upload.html /extension.html /tv /remote /tv.js /remote.js /qrcode.js /embed.gif /embed.mp4 /song-names-extension.zip /links.js /tab-share.js /song-names.js /genre-picker.js /find-genre.js /admin.js /genre-vote.js /api/tracks; do
             code=$(status "$path"); echo "$code $path"; [ "$code" = 200 ]
           done
           curl -sf http://localhost:8080/ | grep -q 'content="https://localhost/embed.gif"'
           [ "$(curl -sf -A 'Mozilla/5.0 (compatible; Discordbot/2.0; +https://discordapp.com)' http://localhost:8080/ | grep -c 'og:video"')" = 0 ]
           curl -sf -A 'TelegramBot (like TwitterBot)' http://localhost:8080/ | grep -q 'content="https://localhost/embed.mp4"'
+          curl -sf http://localhost:8080/tv | grep -q 'id="stage"'
+          curl -sf http://localhost:8080/remote | grep -q 'remote.js'
+          curl -sf -H 'Content-Type: application/json' -d '{"action":"open"}' http://localhost:8080/api/room | grep -q '"code"'
           curl -sf -o extension.zip http://localhost:8080/song-names-extension.zip
           unzip -t extension.zip song-names-extension/manifest.json
-          for path in /.env /docker-compose.yml /.git/HEAD /upload-server.js /sources.js /auth.js /genres.js /.admin-key /genre-votes.json /nginx.conf; do
+          for path in /.env /docker-compose.yml /.git/HEAD /upload-server.js /sources.js /auth.js /genres.js /rooms.js /.admin-key /genre-votes.json /nginx.conf; do
             code=$(status "$path"); echo "$code $path"; [ "$code" = 404 ]
           done
           curl -sf -H 'Content-Type: application/json' -d '{"artist":"A","title":"B","genre":"Trap"}' http://localhost:8080/api/genre

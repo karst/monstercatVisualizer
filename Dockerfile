@@ -11,13 +11,13 @@ FROM nginx:alpine
 RUN apk add --no-cache nodejs
 
 COPY nginx.conf /etc/nginx/conf.d/default.conf
-COPY upload-server.js sources.js auth.js genres.js genre-picker.js find-genre.js /srv/app/
+COPY upload-server.js sources.js auth.js genres.js genre-picker.js find-genre.js rooms.js /srv/app/
 
 # Only the files listed here are public. Songs, covers and settings.js come from the folder at runtime (see nginx.conf).
 WORKDIR /srv/site
-COPY index.html upload.html edit.html extension.html style.css ./
+COPY index.html upload.html edit.html extension.html remote.html style.css ./
 COPY embed/embed.gif embed/embed.mp4 ./
 COPY --from=extension /song-names-extension.zip ./
-COPY visualizer.js spacebar.js soda.js particles.js audio.js links.js tab-share.js song-names.js genre-picker.js find-genre.js genre-vote.js admin.js ./
+COPY visualizer.js spacebar.js soda.js particles.js audio.js links.js tab-share.js song-names.js genre-picker.js find-genre.js genre-vote.js admin.js tv.js remote.js qrcode.js ./
 COPY bg ./bg
 COPY fonts ./fonts

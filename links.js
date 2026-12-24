@@ -43,7 +43,8 @@
     const savedLink = (audio) => links.find((item) => fileKey(item.Audio) === fileKey(audio));
     const isTab = () => tabShare.isTab(current.audio);
     // Songs whose details are yours to change: My links and a shared tab
-    const isMine = (audio) => Boolean(savedLink(audio)) || tabShare.isTab(audio);
+    const isMine = (audio) => Boolean(savedLink(audio)) || tabShare.isTab(audio) || guests.has(audio);
+    const guests = new Set(); // songs from a phone in TV mode: not remembered here
     const isPlaying = (audio) => Boolean(song) && fileKey(song.Audio) === fileKey(audio);
 
     function saveLinks() {
@@ -238,6 +239,25 @@
         el("linkShareBtn").hidden = true;
     }
 
+    // For TV mode (tv.js): plays songs that a phone sends
+    window.guestSongs = {
+        play(entry) {
+            guests.add(entry.Audio);
+            window.playSong(entry);
+            findMissing(entry);
+        },
+        /** Reads a link the same way as "Play from link" and plays it right away. */
+        async playLink(src) {
+            const known = songList.find((item) => item.Audio && fileKey(item.Audio) === fileKey(src));
+            if (known) return window.playSong(known);
+            const { audio, found, cover } = await readLink(src);
+            this.play({
+                Artist: found.artist || "", Title: found.title || "Unknown title", Additional: false, Audio: audio,
+                Cover: cover || NO_COVER, Genre: matchGenre(found.genre, knownGenres()) || "Default"
+            });
+        }
+    };
+
     window.linkPanel = {
         showFound,
         close() {
@@ -401,6 +421,14 @@
         el("linkShareBtn").title = known ? "Changes this song in the shared list" : "Adds the song to the list for everyone";
     }
 
+    async function readLink(src) {
+        const relayed = isRelayed(src);
+        if (!relayed) await checkDirect(src);
+        const found = relayed ? await api(`./api/details?src=${encodeURIComponent(src)}`) : nameFromUrl(src);
+        const cover = found.cover ? await shrink(found.cover).catch(() => "") : "";
+        return { audio: relayed ? `./api/stream?src=${encodeURIComponent(src)}` : src, found, cover };
+    }
+
     async function load() {
         const src = el("linkUrl").value.trim();
         if (!/^https:\/\/\S+$/.test(src)) return status("Paste a complete link that starts with https://", true);
@@ -409,15 +437,16 @@
         button.disabled = true;
         status("Reading the song...");
         try {
-            const relayed = isRelayed(src);
-            if (!relayed) await checkDirect(src);
             const same = (item) => item.Audio && fileKey(item.Audio) === fileKey(src);
             const shared = songList.find(same);
             const known = shared || savedLink(src); // loading a known song means editing it
-            const found = known ? { artist: known.Artist, title: known.Title }
-                : relayed ? await api(`./api/details?src=${encodeURIComponent(src)}`) : nameFromUrl(src);
-            const cover = found.cover ? await shrink(found.cover).catch(() => "") : "";
-            showDetails(src, relayed ? `./api/stream?src=${encodeURIComponent(src)}` : src, found, known, cover);
+            if (known) {
+                if (!isRelayed(src)) await checkDirect(src);
+                const audio = isRelayed(src) ? `./api/stream?src=${encodeURIComponent(src)}` : src;
+                return showDetails(src, audio, { artist: known.Artist, title: known.Title }, known);
+            }
+            const { audio, found, cover } = await readLink(src);
+            showDetails(src, audio, found, null, cover);
         } catch (err) {
             status(err.message, true);
         } finally {

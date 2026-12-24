@@ -6,6 +6,7 @@ const { createSources, resolveLink, linkKey } = require("./sources");
 const { createAuth, loadKey, visitorOf } = require("./auth");
 const { createGenreIndex, songKey } = require("./genres");
 const { withNewGenres } = require("./genre-picker");
+const { createRooms } = require("./rooms");
 
 const PORT = Number(process.env.PORT || 3001);
 const VISUALIZER_DIR = process.env.VISUALIZER_DIR || "/app";
@@ -22,6 +23,8 @@ fs.mkdirSync(COVER_DIR, { recursive: true });
 const serverKey = loadKey(path.join(VISUALIZER_DIR, ".admin-key"));
 const auth = createAuth({ password: UPLOAD_PASSWORD, key: serverKey });
 const genreIndex = createGenreIndex({ file: path.join(VISUALIZER_DIR, "genre-votes.json"), key: serverKey });
+
+const rooms = createRooms();
 
 function sanitizeSlug(input, fallback = "track") {
     const cleaned = String(input || "")
@@ -419,6 +422,12 @@ async function handleLinks(req, res, url) {
         else sendJson(res, 200, addLink(body));
     } else if (url.pathname === "/api/genre") {
         await handleGenre(req, res, url);
+    } else if (req.method === "POST" && url.pathname === "/api/room") {
+        const from = req.headers["sec-fetch-site"];
+        if (from && from !== "same-origin") return sendJson(res, 403, { error: "Not allowed" }) || true;
+        const body = await readJson(req, 300000); // a song can bring its own small cover
+        const answer = await rooms.handle(body, visitorOf(req), res); // "close" of the answer means the visitor has left
+        if (!res.destroyed) sendJson(res, 200, answer);
     } else if (url.pathname === "/api/admin") {
         await handleAdmin(req, res);
     } else {
@@ -427,7 +436,7 @@ async function handleLinks(req, res, url) {
     return true;
 }
 
-const LINK_PATHS = ["/api/stream", "/api/details", "/api/lookup", "/api/wiki", "/api/link", "/api/admin", "/api/genre"];
+const LINK_PATHS = ["/api/stream", "/api/details", "/api/lookup", "/api/wiki", "/api/link", "/api/admin", "/api/genre", "/api/room"];
 
 const server = http.createServer((req, res) => {
     const reqUrl = new URL(req.url, `http://${req.headers.host || "localhost"}`);

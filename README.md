@@ -40,5 +40,10 @@ https://github.com/user-attachments/assets/5a030c3d-f606-41e0-9d37-6a91ed12bfee
 
 **Disclaimer: This version is not official and was not commissioned by Monstercat or the artists. It serves only as a learning project.**
 
+## TV mode
+Open `/tv` on a TV and press OK. Scan the code with a phone (or open `/remote` and type the five letters) to choose songs, volume, genre and background. The TV plays the music itself. Phones and TV talk through the server ([rooms.js](rooms.js)), which stores nothing. Do not run more than one upload server behind the same site, because the connections are kept in memory.
+
+The QR codes are drawn by [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) (MIT licence).
+
 ## Preview in chat apps
 A link to the site shows a moving picture in Discord and Telegram. It is drawn by [embed/source.html](embed/source.html); `python3 embed/make.py` turns it into `embed.gif` and `embed.mp4`.

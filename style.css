@@ -113,3 +113,42 @@
 .link-status.error {
     color: #ff9c9c;
 }
+
+/* TV mode (tv.js). Sizes follow the width of the screen, because TVs report very different sizes. */
+.tv #trackOverlay { display: none !important; }
+
+#tvStart {
+    position: fixed;
+    inset: 0;
+    z-index: 50;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2.4vw;
+    background: rgba(12, 12, 12, 0.97);
+}
+#tvStart[hidden], #tvPair[hidden] { display: none; }
+#tvStart p, #tvPair p { margin: 0; }
+.tv-name { font: 700 4.4vw "nexa", sans-serif; letter-spacing: -0.2vw; text-transform: uppercase; color: #fff; }
+#tvStartBtn { padding: 1.4vw 3vw; font: 400 2vw 'Montserrat', sans-serif; color: #111; background: #fff; border: 0; border-radius: 0.6vw; cursor: pointer; }
+#tvStartBtn:focus { outline: 0.3vw solid #0197ff; outline-offset: 0.4vw; }
+
+#tvPair {
+    position: fixed;
+    right: 2.5vw;
+    bottom: 2.5vw;
+    z-index: 60;
+    display: flex;
+    align-items: center;
+    gap: 1.5vw;
+    font: 400 1.25vw/1.4 'Montserrat', sans-serif;
+    color: #fff;
+    text-shadow: 0 0 0.6vw #000;
+}
+#tvQr { width: 11vw; height: 11vw; }
+#tvQr svg { display: block; width: 100%; height: 100%; border-radius: 0.5vw; }
+#tvCode { font: 700 3.4vw/1.3 "nexa", sans-serif; letter-spacing: 0.35vw; }
+.tv-small { font-size: 1vw; color: #ddd; }
+
+#tvMessage { position: fixed; left: 2.5vw; bottom: 2.5vw; z-index: 60; margin: 0; font: 400 1.5vw 'Montserrat', sans-serif; color: #fff; text-shadow: 0 0 0.6vw #000; }
