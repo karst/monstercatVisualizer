@@ -13,6 +13,7 @@
     let current = null; // { src, audio, cover, coverLink, coverFixed } of the loaded link
     let lookups = 0;
     let lookupTimer = null;
+    let searching = Promise.resolve(); // the search that is running now
 
     // Sites the server passes through; anything else is played straight from its own site
     const isRelayed = (src) => /^https:\/\/((drive|docs)\.google|(www\.)?dropbox)\.com\//.test(src);
@@ -31,10 +32,14 @@
 
     function remember(entry) {
         links = [entry, ...links.filter((item) => item.Audio !== entry.Audio)].slice(0, MAX_LINKS);
+        saveLinks();
+        showLinks();
+    }
+
+    function saveLinks() {
         try {
             localStorage.setItem(STORAGE, JSON.stringify(links));
         } catch (_) { /* storage is full or blocked: the song still plays */ }
-        showLinks();
     }
 
     function showLinks() {
@@ -57,8 +62,34 @@
 
     select.addEventListener("change", () => {
         const match = /^link:(\d+)$/.exec(select.value);
-        if (match && links[match[1]]) window.playSong(links[match[1]]);
+        const entry = match && links[match[1]];
+        if (!entry) return;
+        window.playSong(entry);
+        if (entry.Cover === NO_COVER) findCover(entry);
     });
+
+    /** Applies a cover (and genre) that was found after the song had already started. */
+    function updatePlaying(entry, changes) {
+        const updated = { ...entry, ...changes };
+        if (links.some((item) => item.Audio === entry.Audio)) {
+            links = links.map((item) => (item.Audio === entry.Audio ? updated : item));
+            saveLinks();
+        }
+        if (!song || song.Audio !== entry.Audio) return; // another song is playing by now
+        song = updated;
+        showCredit(updated);
+        if (changes.Genre) changeColor(changes.Genre);
+        if (changes.Cover) switchCover(changes.Cover);
+    }
+
+    const searchWeb = (artist, title) => api(`./api/lookup?artist=${encodeURIComponent(artist)}&title=${encodeURIComponent(title)}`);
+
+    // For links that were saved before a cover was found
+    async function findCover(entry) {
+        if (!entry.Artist) return;
+        const found = await searchWeb(entry.Artist, entry.Title).catch(() => null);
+        if (found && found.cover) updatePlaying(entry, { Cover: found.cover, CoverLink: found.link || undefined });
+    }
 
     // ---- Panel ----
 
@@ -175,7 +206,14 @@
     }
 
     // Looks for a cover and genre once artist and title are known
-    async function lookup() {
+    function lookup() {
+        clearTimeout(lookupTimer);
+        lookupTimer = null;
+        searching = runLookup();
+        return searching;
+    }
+
+    async function runLookup() {
         const artist = fields.artist.value.trim();
         const title = fields.title.value.trim();
         const target = current;
@@ -183,11 +221,16 @@
         const id = ++lookups;
         status("Check the details, then press Play.");
         try {
-            const found = await api(`./api/lookup?artist=${encodeURIComponent(artist)}&title=${encodeURIComponent(title)}`);
+            const found = await searchWeb(artist, title);
             if (id !== lookups || target !== current) return; // the details have changed since
             setCover(found.cover, found.link);
             const genre = matchGenre(found.genre);
-            if (genre && !fields.genre.dataset.chosen && fields.genre.value === "Default") fields.genre.value = genre;
+            const newGenre = genre && !fields.genre.dataset.chosen && fields.genre.value === "Default";
+            if (newGenre) fields.genre.value = genre;
+            // Play was pressed before the search was done: update the song on screen too
+            if (song && song.Audio === target.audio && links.includes(song)) {
+                updatePlaying(song, { ...(found.cover ? { Cover: found.cover, CoverLink: found.link || undefined } : {}), ...(newGenre ? { Genre: genre } : {}) });
+            }
         } catch (_) { /* no cover found: the default one stays */ }
     }
 
@@ -227,18 +270,22 @@
         if (!entry) return;
         window.playSong(entry);
         remember(entry);
+        if (lookupTimer) lookup(); // the details were only just typed: search right away
         status("Playing. You can find it again under My links.");
         document.activeElement.blur(); // lets the menu fade out again
     });
 
     el("linkShareBtn").addEventListener("click", async () => {
-        const entry = current && details();
-        if (!entry) return;
-        if (!entry.Artist) return status("Fill in the artist first.", true);
+        if (!current || !details()) return;
+        if (!fields.artist.value.trim()) return status("Fill in the artist first.", true);
         const button = el("linkShareBtn");
         button.disabled = true;
-        status("Adding...");
         try {
+            if (lookupTimer) lookup();
+            status("Looking for the cover...");
+            await searching;
+            status("Adding...");
+            const entry = details();
             await api("./api/link", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },

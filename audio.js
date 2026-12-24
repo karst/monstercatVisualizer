@@ -30,6 +30,13 @@ async function getSong() {
     typeOut(document.getElementById("additional"), 400, true)
 }
 
+// Apple wants a store link next to its cover art
+function showCredit(song) {
+    const credit = document.getElementById("coverCredit")
+    credit.hidden = !song.CoverLink
+    credit.href = song.CoverLink || ""
+}
+
 async function play() {
     loading = false
 
@@ -37,9 +44,7 @@ async function play() {
 
     changeColor(song.Genre)
 
-    const credit = document.getElementById("coverCredit")
-    credit.hidden = !song.CoverLink
-    credit.href = song.CoverLink || ""
+    showCredit(song)
 
     await sleep(1000)
 
