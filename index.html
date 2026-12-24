@@ -84,6 +84,10 @@
                 <select id="trackSelect"
                     style="flex: 1; min-width: 0; max-width: 100%; padding: 8px 12px; font-size: 16px; font-family: 'Montserrat', sans-serif; font-weight: 400; color: #fff; background: rgba(28, 28, 28, 0.95); border: 1px solid rgba(255, 255, 255, 0.25); border-radius: 6px; cursor: pointer;">
                 </select>
+                <button id="editLinkBtn" type="button" hidden title="Change or remove this song from My links"
+                    style="padding: 7px 14px; font-size: 16px; font-family: 'Montserrat', sans-serif; font-weight: 400; color: #fff; background: rgba(28, 28, 28, 0.95); border: 1px solid rgba(255, 255, 255, 0.25); border-radius: 6px; cursor: pointer;">
+                    Edit
+                </button>
             </div>
 
             <div id="linkPanel" class="link-panel" hidden>
@@ -103,8 +107,12 @@
                 <div id="linkCoverRow" class="link-row" hidden>
                     <input id="linkCoverUrl" type="url" placeholder="Own cover: paste a link to an image (optional)" aria-label="Link to a cover image" autocomplete="off" maxlength="2000" />
                 </div>
-                <div id="linkActions" class="link-row" hidden>
+                <div id="linkOwnActions" class="link-row" hidden>
                     <button id="linkPlayBtn" type="button">Play</button>
+                    <button id="linkSaveBtn" type="button" title="Keeps your changes in this browser">Save</button>
+                    <button id="linkRemoveBtn" type="button" title="Removes the song from My links in this browser">Remove</button>
+                </div>
+                <div id="linkActions" class="link-row" hidden>
                     <input id="linkPassword" type="password" placeholder="Upload password" aria-label="Upload password" autocomplete="current-password" />
                     <button id="linkShareBtn" type="button" title="Adds the song to the list for everyone">Add for everyone</button>
                 </div>
@@ -564,7 +572,8 @@
                 if (selectEl) {
                     fillTrackList();
                     const current = song ? songList.findIndex((s) => s.Audio && s.Audio === song.Audio) : -1;
-                    selectEl.value = current > 0 ? String(current) : "";
+                    // one of your own links stays selected, links.js has just done that
+                    if (current > 0 || !selectEl.value.startsWith("link:")) selectEl.value = current > 0 ? String(current) : "";
                 }
             }
 

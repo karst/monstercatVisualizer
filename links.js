@@ -16,6 +16,7 @@
     let lookups = 0;
     let lookupTimer = null;
     let coverTimer = null;
+    let removeTimer = null;
     let searching = Promise.resolve(); // the search that is running now
 
     // Sites the server passes through; anything else is played straight from its own site
@@ -39,6 +40,9 @@
         showLinks();
     }
 
+    const savedLink = (audio) => links.find((item) => fileKey(item.Audio) === fileKey(audio));
+    const isPlaying = (audio) => Boolean(song) && fileKey(song.Audio) === fileKey(audio);
+
     function saveLinks() {
         try {
             localStorage.setItem(STORAGE, JSON.stringify(links));
@@ -48,6 +52,7 @@
     function showLinks() {
         const old = select.querySelector("optgroup");
         if (old) old.remove();
+        showEditButton();
         if (!links.length) return;
         const group = document.createElement("optgroup");
         group.label = "My links (only in this browser)";
@@ -62,6 +67,12 @@
         if (playing >= 0) select.value = `link:${playing}`;
     }
     document.addEventListener("tracklist", showLinks);
+
+    // "Edit" next to the track list is there while one of your own links is playing
+    function showEditButton() {
+        el("editLinkBtn").hidden = !song || !savedLink(song.Audio);
+    }
+    audioEl.addEventListener("loadstart", showEditButton);
 
     select.addEventListener("change", () => {
         const match = /^link:(\d+)$/.exec(select.value);
@@ -129,6 +140,50 @@
         }
     });
 
+    el("editLinkBtn").addEventListener("click", () => {
+        const entry = song && savedLink(song.Audio);
+        if (entry) edit(entry);
+    });
+
+    /** Opens the panel with a saved song, to change or remove it. */
+    function edit(entry) {
+        panel.hidden = false;
+        el("openLinkBtn").setAttribute("aria-expanded", "true");
+        if (!current) picker.fill(settings.genreColors);
+        const src = sourceOf(entry.Audio);
+        el("linkUrl").value = src;
+        showDetails(src, entry.Audio, { artist: entry.Artist, title: entry.Title }, entry);
+    }
+
+    const sourceOf = (audio) => {
+        const relayed = /^\.\/api\/stream\?src=(.+)$/.exec(audio);
+        return relayed ? decodeURIComponent(relayed[1]) : audio;
+    };
+
+    const hint = () => status(savedLink(current.audio) ? "Change what you like, then press Save." : "Check the details, then press Play.");
+
+    // Save and Remove are only for songs that are in My links
+    function showOwnButtons() {
+        const saved = Boolean(current && savedLink(current.audio));
+        el("linkSaveBtn").hidden = el("linkRemoveBtn").hidden = !saved;
+        askRemove(false);
+    }
+
+    function askRemove(asking) {
+        clearTimeout(removeTimer);
+        removeTimer = asking ? setTimeout(() => askRemove(false), 4000) : null;
+        el("linkRemoveBtn").textContent = asking ? "Click again to remove" : "Remove";
+    }
+
+    function closeDetails() {
+        clearTimeout(lookupTimer);
+        clearTimeout(coverTimer);
+        lookupTimer = coverTimer = null;
+        current = null;
+        for (const id of ["linkDetails", "linkCoverRow", "linkOwnActions", "linkActions"]) el(id).hidden = true;
+        el("linkUrl").value = "";
+    }
+
     function setCover(url, link = "") {
         current.cover = url;
         current.coverLink = link;
@@ -186,7 +241,7 @@
         if (!works) return status("That link is not an image, or the site does not share it. Tip: right-click the image and copy the image address.", true);
         setCover(address);
         status("Cover set.");
-        if (song && links.includes(song) && fileKey(song.Audio) === fileKey(target.audio)) {
+        if (isPlaying(target.audio) && savedLink(target.audio)) {
             updatePlaying(song, { Cover: address, CoverLink: undefined });
         }
     }
@@ -249,37 +304,43 @@
             if (!relayed) await checkDirect(src);
             const same = (item) => item.Audio && fileKey(item.Audio) === fileKey(src);
             const shared = songList.find(same);
-            const known = shared || links.find(same); // loading a known song means editing it
+            const known = shared || savedLink(src); // loading a known song means editing it
             const found = known ? { artist: known.Artist, title: known.Title }
                 : relayed ? await api(`./api/details?src=${encodeURIComponent(src)}`) : nameFromUrl(src);
-            current = { src, audio: relayed ? `./api/stream?src=${encodeURIComponent(src)}` : src, cover: "", coverLink: "", coverFixed: false };
-            fields.artist.value = found.artist || "";
-            fields.title.value = found.title || "";
-            el("linkCoverUrl").value = "";
-            el("linkCoverRow").hidden = false;
-            fields.additional.value = (known && known.Additional) || "";
-            picker.set((known && known.Genre) || matchGenre(found.genre) || "Default", known && known.Color);
-            genreChosen = Boolean(known && (known.Genre !== "Default" || known.Color));
-            setCover("");
-            if (known && known.Cover && known.Cover !== NO_COVER) {
-                setCover(known.Cover, known.CoverLink);
-                if (/^https:/.test(known.Cover)) el("linkCoverUrl").value = known.Cover;
-                current.coverFixed = true;
-            }
-            if (found.cover) {
-                setCover(await shrink(found.cover).catch(() => ""));
-                current.coverFixed = Boolean(current.cover);
-            }
-            el("linkDetails").hidden = false;
-            el("linkActions").hidden = false;
-            status(found.artist ? "Check the details, then press Play." : "Fill in the artist, then press Play.");
-            shareLabel(Boolean(shared));
-            lookup();
+            const cover = found.cover ? await shrink(found.cover).catch(() => "") : "";
+            showDetails(src, relayed ? `./api/stream?src=${encodeURIComponent(src)}` : src, found, known, cover);
         } catch (err) {
             status(err.message, true);
         } finally {
             button.disabled = false;
         }
+    }
+
+    /** Fills the panel. "known" is the song as it was saved before, "cover" the one inside the file. */
+    function showDetails(src, audio, found, known, cover = "") {
+        clearTimeout(lookupTimer);
+        clearTimeout(coverTimer);
+        lookupTimer = coverTimer = null;
+        lookups++; // a search for the previous song no longer counts
+        current = { src, audio, cover: "", coverLink: "", coverFixed: false };
+        fields.artist.value = found.artist || "";
+        fields.title.value = found.title || "";
+        fields.additional.value = (known && known.Additional) || "";
+        picker.set((known && known.Genre) || matchGenre(found.genre) || "Default", known && known.Color);
+        genreChosen = Boolean(known && (known.Genre !== "Default" || known.Color));
+        el("linkCoverUrl").value = "";
+        setCover(cover);
+        if (known && known.Cover && known.Cover !== NO_COVER) {
+            setCover(known.Cover, known.CoverLink);
+            if (/^https:/.test(known.Cover)) el("linkCoverUrl").value = known.Cover;
+        }
+        current.coverFixed = Boolean(current.cover);
+        for (const id of ["linkDetails", "linkCoverRow", "linkOwnActions", "linkActions"]) el(id).hidden = false;
+        showOwnButtons();
+        shareLabel(songList.some((item) => item.Audio && fileKey(item.Audio) === fileKey(src)));
+        lookup();
+        if (found.artist) hint();
+        else status("Fill in the artist, then press Play.");
     }
 
     // Shows a new genre or colour right away when this song is playing
@@ -323,7 +384,7 @@
         const wantsGenre = () => !genreChosen && picker.genre === "Default";
         if (target.coverFixed && !wantsGenre()) return; // nothing left to look for
         const id = ++lookups;
-        status("Check the details, then press Play.");
+        hint();
         try {
             const found = await searchWeb(artist, title);
             if (id !== lookups || target !== current) return; // the details have changed since
@@ -333,7 +394,7 @@
             const newGenre = genre && wantsGenre();
             if (newGenre) picker.set(genre);
             // Play was pressed before the search was done: update the song on screen too
-            if (song && song.Audio === target.audio && links.includes(song)) {
+            if (isPlaying(target.audio) && savedLink(target.audio)) {
                 updatePlaying(song, { ...(newCover ? { Cover: found.cover, CoverLink: found.link || undefined } : {}), ...(newGenre ? { Genre: genre } : {}) });
             }
         } catch (_) { /* no cover found: the default one stays */ }
@@ -386,7 +447,39 @@
         if (coverTimer) ownCover();
         if (lookupTimer) lookup(); // the details were only just typed: search right away
         status("Playing. You can find it again under My links.");
+        showOwnButtons();
         document.activeElement.blur(); // lets the menu fade out again
+    });
+
+    el("linkSaveBtn").addEventListener("click", () => {
+        const entry = current && details();
+        const saved = entry && savedLink(current.audio);
+        if (!saved) return;
+        entry.Audio = saved.Audio;
+        links = links.map((item) => (item === saved ? entry : item));
+        saveLinks();
+        if (isPlaying(entry.Audio)) showOnScreen(entry);
+        showLinks();
+        if (coverTimer) ownCover();
+        if (lookupTimer) lookup();
+        askRemove(false);
+        status("Saved in this browser.");
+        document.activeElement.blur();
+    });
+
+    el("linkRemoveBtn").addEventListener("click", () => {
+        const saved = current && savedLink(current.audio);
+        if (!saved) return;
+        if (!removeTimer) return askRemove(true); // the first click only asks
+        links = links.filter((item) => item !== saved);
+        saveLinks();
+        const wasSelected = select.value.startsWith("link:") && isPlaying(saved.Audio);
+        showLinks();
+        if (wasSelected) select.value = "";
+        askRemove(false);
+        closeDetails();
+        status("Removed from My links. The file itself is not touched.");
+        document.activeElement.blur();
     });
 
     el("linkShareBtn").addEventListener("click", async () => {
@@ -409,13 +502,13 @@
                     additional: entry.Additional || "", genre: entry.Genre, color: entry.Color, cover: current.cover, coverLink: current.coverLink
                 })
             });
-            const own = links.find((item) => fileKey(item.Audio) === fileKey(entry.Audio));
+            const own = savedLink(entry.Audio);
             if (own) {
                 Object.assign(own, entry, { Audio: own.Audio }); // your own copy follows along
                 saveLinks();
                 showLinks();
             }
-            if (song && fileKey(song.Audio) === fileKey(entry.Audio)) showOnScreen(entry);
+            if (isPlaying(entry.Audio)) showOnScreen(entry);
             status(updated ? "Updated. The list changes within a few seconds." : "Added. It appears in the list within a few seconds.");
             shareLabel(true);
         } catch (err) {
@@ -427,7 +520,7 @@
 
     audioEl.addEventListener("error", () => {
         if (song && audioEl.getAttribute("src") && links.some((item) => item.Audio === song.Audio)) {
-            panel.hidden = false;
+            if (panel.hidden || !current) edit(savedLink(song.Audio)); // to look at the link or remove the song
             status("This song could not be played. Is it still shared as \"Anyone with the link\"?", true);
         }
     });
