@@ -17,6 +17,39 @@
     };
     window.tabShare = tabShare;
 
+    // ---- Names from the browser extension (see the extension folder) ----
+
+    let found = null; // the song in the music tab
+    let shown = "";
+
+    window.addEventListener("message", (event) => {
+        if (event.source !== window || event.origin !== location.origin || event.data?.from !== "song-names") return;
+        const data = event.data.song || {};
+        if (!data.title) return;
+        if (!data.playing && found && found.playing && found.tab !== data.tab) return; // another tab that is probably paused
+        found = {
+            ...tidySong(data), site: String(data.site), playing: Boolean(data.playing), tab: data.tab,
+            cover: /^https:\/\/[^\s"'<>]+$/.test(data.cover) ? data.cover : ""
+        };
+        if (stream) showFound();
+    });
+
+    function showFound() {
+        const name = [found.artist, found.title, found.additional].join("|");
+        if (name === shown) return; // the same song; names you changed yourself stay
+        shown = name;
+        window.linkPanel.showFound(found);
+    }
+
+    /** Asks the extension for the song that is playing now. Without the extension nothing answers. */
+    async function askName() {
+        found = null;
+        shown = "";
+        window.postMessage({ to: "song-names" }, location.origin);
+        for (let i = 0; i < 10 && !found; i++) await sleep(50);
+        return found !== null;
+    }
+
     function changed() {
         button.textContent = stream ? "Stop sharing" : "Share a tab";
         document.dispatchEvent(new Event("tabshare"));
@@ -73,6 +106,11 @@
         // When the browser keeps the tab itself silent, its sound comes from here, in time with the bars
         player.connectStream(picked, track.getSettings().suppressLocalAudioPlayback === true);
 
+        if (await askName()) {
+            window.linkPanel.close();
+            changed();
+            return; // showFound() has put it on screen
+        }
         song = { Artist: "Shared tab", Title: "", Additional: false, Audio: tabShare.newId(), Cover: "./cover/mcat.png", Genre: "Default" };
         showSong();
         switchCover(song.Cover);

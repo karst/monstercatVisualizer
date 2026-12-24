@@ -185,11 +185,12 @@
         field.addEventListener("paste", (e) => {
             if (!current || !isTab()) return;
             const text = (e.clipboardData.getData("text") || "").trim();
-            const parts = text.replace(/\s*\[[^\]]*\]\s*$/, "").split(/\s+[-–—]\s+/);
-            if (parts.length < 2) return;
+            const found = tidySong({ title: text, site: "www.youtube.com" });
+            if (!found.artist) return;
             e.preventDefault();
-            fields.artist.value = parts[0];
-            fields.title.value = parts.slice(1).join(" - ");
+            fields.artist.value = found.artist;
+            fields.title.value = found.title;
+            fields.additional.value = found.additional;
             lookup();
         });
     }
@@ -210,7 +211,29 @@
         document.activeElement.blur();
     }
 
+    /** Shows a song that the browser extension found in the music tab. */
+    function showFound(found) {
+        const isVideo = /youtube|soundcloud/.test(found.site) && !/^music\./.test(found.site);
+        song = {
+            Artist: found.artist, Title: found.title, Additional: found.additional || false,
+            Audio: tabShare.newId(), Cover: found.cover || NO_COVER, Genre: matchGenre(found.genre) || "Default"
+        };
+        showSong();
+        switchCover(song.Cover);
+        if (!panel.hidden && !el("linkUrlRow").hidden) return findCover(song); // you are busy with a link: leave that alone
+        if (!current) picker.fill(settings.genreColors);
+        setTabMode(true);
+        // A better cover than a video picture is welcome, and visitors may know the genre better
+        showDetails("", song.Audio, found, song, "", { keepCover: Boolean(found.cover) && !isVideo });
+        el("linkShareBtn").hidden = true;
+    }
+
     window.linkPanel = {
+        showFound,
+        close() {
+            panel.hidden = true;
+            el("openLinkBtn").setAttribute("aria-expanded", "false");
+        },
         say: (text, isError) => status(text, isError),
         /** Shows a message about sharing a tab, in an otherwise empty panel. */
         message(text, isError) {
@@ -393,7 +416,7 @@
     }
 
     /** Fills the panel. "known" is the song as it was saved before, "cover" the one inside the file. */
-    function showDetails(src, audio, found, known, cover = "") {
+    function showDetails(src, audio, found, known, cover = "", guessed = null) {
         clearTimeout(lookupTimer);
         clearTimeout(coverTimer);
         lookupTimer = coverTimer = null;
@@ -411,6 +434,11 @@
             if (/^https:/.test(known.Cover)) el("linkCoverUrl").value = known.Cover;
         }
         current.coverFixed = Boolean(current.cover);
+        if (guessed) { // nothing in here was chosen by you
+            genreChosen = false;
+            current.coverFixed = guessed.keepCover;
+            current.spareCover = current.cover;
+        }
         for (const id of ["linkDetails", "linkCoverRow", "linkOwnActions"]) el(id).hidden = false;
         showOwnButtons();
         el("linkShareBtn").hidden = !admin.active;
@@ -485,7 +513,7 @@
             const found = await searchWeb(artist, title);
             if (id !== lookups || target !== current) return;
             const newCover = found.cover && !target.coverFixed; // a cover from the file or from you always wins
-            if (!target.coverFixed) setCover(found.cover, found.link);
+            if (!target.coverFixed) setCover(found.cover || target.spareCover || "", found.link);
             const genre = matchGenre(found.genre);
             const newGenre = genre && wantsGenre();
             if (newGenre) picker.set(genre);
