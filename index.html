@@ -46,9 +46,9 @@
 
         <audio id="audio" src="" autoplay crossorigin="anonymous" style="display: none;"></audio>
 
-        <img id="cover" src="./cover/mcat.png" alt="Cover art"
+        <img id="cover" referrerpolicy="no-referrer" src="./cover/mcat.png" alt="Cover art"
             style="position: absolute; top: 593px; left: 176px; width: 191px; height: 191px; object-fit: cover; box-shadow: 2px 2px 10px black; transition: scale 0.2s cubic-bezier(.43,.19,.76,.62), transform 0.3s cubic-bezier(.43,.19,.76,.62); z-index: 10;" />
-        <img id="coverNew" src="" alt="Next cover art"
+        <img id="coverNew" referrerpolicy="no-referrer" src="" alt="Next cover art"
             style="position: absolute; top: 593px; left: 176px; width: 191px; height: 191px; object-fit: cover; box-shadow: 2px 2px 10px black; transition: scale 0.2s cubic-bezier(.24,.45,.63,.9), transform 0.3s cubic-bezier(.24,.45,.63,.9); transform: rotateY(270deg); opacity: 0; z-index: 10;" />
 
         <div id="trackOverlay"
@@ -84,13 +84,16 @@
                     <button id="linkLoadBtn" type="button">Load</button>
                 </div>
                 <div id="linkDetails" class="link-details" hidden>
-                    <img id="linkCover" alt="Cover art" src="./cover/mcat.png" />
+                    <img id="linkCover" alt="Cover art" referrerpolicy="no-referrer" src="./cover/mcat.png" />
                     <div class="link-fields">
                         <input id="linkArtist" type="text" placeholder="Artist" aria-label="Artist" maxlength="200" />
                         <input id="linkTitle" type="text" placeholder="Title" aria-label="Title" maxlength="200" />
                         <input id="linkAdditional" type="text" placeholder="Additional (e.g. VIP, Remix)" aria-label="Additional" maxlength="200" />
                         <select id="linkGenre" aria-label="Genre"></select>
                     </div>
+                </div>
+                <div id="linkCoverRow" class="link-row" hidden>
+                    <input id="linkCoverUrl" type="url" placeholder="Own cover: paste a link to an image (optional)" aria-label="Link to a cover image" autocomplete="off" maxlength="2000" />
                 </div>
                 <div id="linkActions" class="link-row" hidden>
                     <button id="linkPlayBtn" type="button">Play</button>

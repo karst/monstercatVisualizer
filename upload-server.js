@@ -259,7 +259,7 @@ function addLink(body) {
         const name = `${sanitizeSlug(artist)}-${sanitizeSlug(title)}-${Date.now()}.${embedded[1] === "png" ? "png" : "jpg"}`;
         fs.writeFileSync(path.join(COVER_DIR, name), Buffer.from(embedded[2], "base64"));
         cover = `./cover/${name}`;
-    } else if (/^https:\/\/([\w-]+\.)*(coverartarchive\.org|archive\.org|mzstatic\.com)\/[^\s"'<>]+$/.test(wanted)) {
+    } else if (wanted.length <= 2000 && /^https:\/\/[^\s"'<>\\]+$/.test(wanted)) {
         cover = wanted;
     }
 

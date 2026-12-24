@@ -13,6 +13,7 @@
     let current = null; // { src, audio, cover, coverLink, coverFixed } of the loaded link
     let lookups = 0;
     let lookupTimer = null;
+    let coverTimer = null;
     let searching = Promise.resolve(); // the search that is running now
 
     // Sites the server passes through; anything else is played straight from its own site
@@ -31,7 +32,7 @@
     let links = loadLinks();
 
     function remember(entry) {
-        links = [entry, ...links.filter((item) => item.Audio !== entry.Audio)].slice(0, MAX_LINKS);
+        links = [entry, ...links.filter((item) => fileKey(item.Audio) !== fileKey(entry.Audio))].slice(0, MAX_LINKS);
         saveLinks();
         showLinks();
     }
@@ -82,6 +83,18 @@
         if (changes.Cover) switchCover(changes.Cover);
     }
 
+    /** Shows changed details of the song that is playing, without starting it again. */
+    function showOnScreen(entry) {
+        const newCover = entry.Cover !== song.Cover;
+        song = { ...song, ...entry, Audio: song.Audio };
+        el("artist").innerText = song.Artist;
+        el("title").innerText = song.Title;
+        el("additional").innerText = song.Additional || "";
+        showCredit(song);
+        changeColor(song.Genre);
+        if (newCover) switchCover(song.Cover);
+    }
+
     const searchWeb = (artist, title) => api(`./api/lookup?artist=${encodeURIComponent(artist)}&title=${encodeURIComponent(title)}`);
 
     // For links that were saved before a cover was found
@@ -118,6 +131,62 @@
         current.cover = url;
         current.coverLink = link;
         el("linkCover").src = url || NO_COVER;
+    }
+
+    // Share links of Drive and Dropbox open a web page; this gives the image itself
+    function imageAddress(link) {
+        const drive = /^https:\/\/(?:drive|docs)\.google\.com\/.*(?:\/d\/|[?&]id=)([\w-]{20,})/.exec(link);
+        if (drive) return `https://drive.google.com/thumbnail?id=${drive[1]}&sz=w1000`;
+        if (/^https:\/\/(www\.)?dropbox\.com\//.test(link)) {
+            const url = new URL(link);
+            url.searchParams.delete("dl");
+            url.searchParams.set("raw", "1");
+            return url.href;
+        }
+        return link;
+    }
+
+    function loadsAsImage(address) {
+        return new Promise((resolve) => {
+            const image = new Image();
+            const timer = setTimeout(() => resolve(false), 15000);
+            image.referrerPolicy = "no-referrer";
+            image.onload = () => { clearTimeout(timer); resolve(true); };
+            image.onerror = () => { clearTimeout(timer); resolve(false); };
+            image.src = address;
+        });
+    }
+
+    /** Uses the cover link that was typed in. An empty field goes back to searching for one. */
+    function ownCover() {
+        clearTimeout(coverTimer);
+        coverTimer = null;
+        searching = applyOwnCover();
+        return searching;
+    }
+
+    async function applyOwnCover() {
+        const target = current;
+        const link = el("linkCoverUrl").value.trim();
+        if (!target) return;
+        if (!link) {
+            target.coverFixed = false;
+            setCover("");
+            return runLookup();
+        }
+        if (!/^https:\/\/\S+$/.test(link)) return status("The cover link has to start with https://", true);
+        const address = imageAddress(link);
+        target.coverFixed = true; // a search that is still running may not replace it
+        status("Loading the cover...");
+        const works = await loadsAsImage(address);
+        if (target !== current || el("linkCoverUrl").value.trim() !== link) return; // changed meanwhile
+        target.coverFixed = works || Boolean(target.cover);
+        if (!works) return status("That link is not an image, or the site does not share it. Tip: right-click the image and copy the image address.", true);
+        setCover(address);
+        status("Cover set.");
+        if (song && links.includes(song) && fileKey(song.Audio) === fileKey(target.audio)) {
+            updatePlaying(song, { Cover: address, CoverLink: undefined });
+        }
     }
 
     // Covers inside a file can be several MB; a small square one is enough and fits in the browser's storage
@@ -176,14 +245,25 @@
         try {
             const relayed = isRelayed(src);
             if (!relayed) await checkDirect(src);
-            const found = relayed ? await api(`./api/details?src=${encodeURIComponent(src)}`) : nameFromUrl(src);
+            const same = (item) => item.Audio && fileKey(item.Audio) === fileKey(src);
+            const shared = songList.find(same);
+            const known = shared || links.find(same); // loading a known song means editing it
+            const found = known ? { artist: known.Artist, title: known.Title }
+                : relayed ? await api(`./api/details?src=${encodeURIComponent(src)}`) : nameFromUrl(src);
             current = { src, audio: relayed ? `./api/stream?src=${encodeURIComponent(src)}` : src, cover: "", coverLink: "", coverFixed: false };
             fields.artist.value = found.artist || "";
             fields.title.value = found.title || "";
-            fields.additional.value = "";
-            fields.genre.value = matchGenre(found.genre) || "Default";
-            fields.genre.dataset.chosen = "";
+            el("linkCoverUrl").value = "";
+            el("linkCoverRow").hidden = false;
+            fields.additional.value = (known && known.Additional) || "";
+            fields.genre.value = (known && known.Genre) || matchGenre(found.genre) || "Default";
+            fields.genre.dataset.chosen = known && known.Genre !== "Default" ? "yes" : "";
             setCover("");
+            if (known && known.Cover && known.Cover !== NO_COVER) {
+                setCover(known.Cover, known.CoverLink);
+                if (/^https:/.test(known.Cover)) el("linkCoverUrl").value = known.Cover;
+                current.coverFixed = true;
+            }
             if (found.cover) {
                 setCover(await shrink(found.cover).catch(() => ""));
                 current.coverFixed = Boolean(current.cover);
@@ -191,7 +271,7 @@
             el("linkDetails").hidden = false;
             el("linkActions").hidden = false;
             status(found.artist ? "Check the details, then press Play." : "Fill in the artist, then press Play.");
-            shareLabel(songList.some((item) => item.Audio && fileKey(item.Audio) === fileKey(src)));
+            shareLabel(Boolean(shared));
             lookup();
         } catch (err) {
             status(err.message, true);
@@ -230,19 +310,22 @@
         const artist = fields.artist.value.trim();
         const title = fields.title.value.trim();
         const target = current;
-        if (!target || !artist || !title || target.coverFixed) return;
+        if (!target || !artist || !title) return;
+        const wantsGenre = () => !fields.genre.dataset.chosen && fields.genre.value === "Default";
+        if (target.coverFixed && !wantsGenre()) return; // nothing left to look for
         const id = ++lookups;
         status("Check the details, then press Play.");
         try {
             const found = await searchWeb(artist, title);
             if (id !== lookups || target !== current) return; // the details have changed since
-            setCover(found.cover, found.link);
+            const newCover = found.cover && !target.coverFixed; // a cover from the file or from you always wins
+            if (!target.coverFixed) setCover(found.cover, found.link);
             const genre = matchGenre(found.genre);
-            const newGenre = genre && !fields.genre.dataset.chosen && fields.genre.value === "Default";
+            const newGenre = genre && wantsGenre();
             if (newGenre) fields.genre.value = genre;
             // Play was pressed before the search was done: update the song on screen too
             if (song && song.Audio === target.audio && links.includes(song)) {
-                updatePlaying(song, { ...(found.cover ? { Cover: found.cover, CoverLink: found.link || undefined } : {}), ...(newGenre ? { Genre: genre } : {}) });
+                updatePlaying(song, { ...(newCover ? { Cover: found.cover, CoverLink: found.link || undefined } : {}), ...(newGenre ? { Genre: genre } : {}) });
             }
         } catch (_) { /* no cover found: the default one stays */ }
     }
@@ -253,6 +336,10 @@
             lookupTimer = setTimeout(lookup, 900);
         });
     }
+    el("linkCoverUrl").addEventListener("input", () => {
+        clearTimeout(coverTimer);
+        coverTimer = setTimeout(ownCover, 700);
+    });
     fields.genre.addEventListener("change", () => { fields.genre.dataset.chosen = "yes"; });
     el("linkCover").addEventListener("error", () => {
         if (current && current.cover) setCover("");
@@ -283,6 +370,7 @@
         if (!entry) return;
         window.playSong(entry);
         remember(entry);
+        if (coverTimer) ownCover();
         if (lookupTimer) lookup(); // the details were only just typed: search right away
         status("Playing. You can find it again under My links.");
         document.activeElement.blur(); // lets the menu fade out again
@@ -295,6 +383,7 @@
         button.disabled = true;
         try {
             if (lookupTimer) lookup();
+            if (coverTimer) ownCover();
             status("Looking for the cover...");
             await searching;
             status("Adding...");
@@ -307,12 +396,13 @@
                     additional: entry.Additional || "", genre: entry.Genre, cover: current.cover, coverLink: current.coverLink
                 })
             });
-            const own = links.find((item) => item.Audio === entry.Audio);
+            const own = links.find((item) => fileKey(item.Audio) === fileKey(entry.Audio));
             if (own) {
-                Object.assign(own, entry); // your own copy follows along
+                Object.assign(own, entry, { Audio: own.Audio }); // your own copy follows along
                 saveLinks();
                 showLinks();
             }
+            if (song && fileKey(song.Audio) === fileKey(entry.Audio)) showOnScreen(entry);
             status(updated ? "Updated. The list changes within a few seconds." : "Added. It appears in the list within a few seconds.");
             shareLabel(true);
         } catch (err) {
