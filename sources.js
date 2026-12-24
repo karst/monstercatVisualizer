@@ -45,6 +45,18 @@ function resolveLink(link, apiKey) {
     return null;
 }
 
+/** The same file gives the same key, whatever else is in the share link. Also takes a saved "./api/stream?src=" address. */
+function linkKey(audio) {
+    const text = String(audio || "");
+    const saved = /^\.\/api\/stream\?src=(.+)$/.exec(text);
+    let link = text;
+    try { link = saved ? decodeURIComponent(saved[1]) : text; } catch (_) { /* keep it as it is */ }
+    const file = resolveLink(link);
+    if (!file) return link;
+    const url = new URL(file);
+    return url.searchParams.get("id") || url.pathname;
+}
+
 function fileName(headers) {
     const value = headers.get("content-disposition") || "";
     const extended = /filename\*=(?:UTF-8|utf-8)''([^;]+)/.exec(value);
@@ -359,4 +371,4 @@ function createSources({ fetch = globalThis.fetch, apiKey = "" } = {}) {
     return { stream, details, lookup };
 }
 
-module.exports = { createSources, resolveLink, parseFileName, readTags, sameSong, SourceError };
+module.exports = { createSources, resolveLink, linkKey, parseFileName, readTags, sameSong, SourceError };

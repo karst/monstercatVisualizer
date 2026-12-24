@@ -154,6 +154,18 @@
         return parts.length > 1 ? { artist: parts[0], title: parts.slice(1).join(" - ") } : { artist: "", title: parts[0] };
     }
 
+    const fileKey = (audio) => {
+        let link = String(audio || "");
+        try { link = decodeURIComponent(link); } catch (_) { /* keep it as it is */ }
+        const id = /google\.com\/.*(?:\/d\/|[?&]id=)([\w-]{20,})/.exec(link);
+        return id ? id[1] : link.replace(/^\.\/api\/stream\?src=/, "").replace(/(dropbox\.com\/[^?]+)\?.*$/, "$1");
+    };
+
+    function shareLabel(known) {
+        el("linkShareBtn").textContent = known ? "Update for everyone" : "Add for everyone";
+        el("linkShareBtn").title = known ? "Changes this song in the shared list" : "Adds the song to the list for everyone";
+    }
+
     async function load() {
         const src = el("linkUrl").value.trim();
         if (!/^https:\/\/\S+$/.test(src)) return status("Paste a complete link that starts with https://", true);
@@ -179,6 +191,7 @@
             el("linkDetails").hidden = false;
             el("linkActions").hidden = false;
             status(found.artist ? "Check the details, then press Play." : "Fill in the artist, then press Play.");
+            shareLabel(songList.some((item) => item.Audio && fileKey(item.Audio) === fileKey(src)));
             lookup();
         } catch (err) {
             status(err.message, true);
@@ -286,7 +299,7 @@
             await searching;
             status("Adding...");
             const entry = details();
-            await api("./api/link", {
+            const { updated } = await api("./api/link", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({
@@ -294,7 +307,14 @@
                     additional: entry.Additional || "", genre: entry.Genre, cover: current.cover, coverLink: current.coverLink
                 })
             });
-            status("Added. It appears in the list within a few seconds.");
+            const own = links.find((item) => item.Audio === entry.Audio);
+            if (own) {
+                Object.assign(own, entry); // your own copy follows along
+                saveLinks();
+                showLinks();
+            }
+            status(updated ? "Updated. The list changes within a few seconds." : "Added. It appears in the list within a few seconds.");
+            shareLabel(true);
         } catch (err) {
             status(err.message, true);
         } finally {

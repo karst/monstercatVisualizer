@@ -2,7 +2,7 @@
 const test = require("node:test");
 const assert = require("node:assert");
 const http = require("node:http");
-const { createSources, resolveLink, parseFileName, readTags, sameSong } = require("../sources.js");
+const { createSources, resolveLink, linkKey, parseFileName, readTags, sameSong } = require("../sources.js");
 
 const DRIVE = "https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUvWxYz012345/view?usp=drive_link";
 
@@ -14,6 +14,14 @@ test("only share links of known sites are resolved", () => {
         "https://127.0.0.1/", "https://drive.google.com/drive/folders/1AbCdEfGhIjKlMnOpQrStUvWxYz012345", "file:///etc/passwd", "nonsense", null]) {
         assert.strictEqual(resolveLink(bad), null, String(bad));
     }
+});
+
+test("the same file is recognised in different links", () => {
+    const key = linkKey(DRIVE);
+    assert.strictEqual(linkKey(DRIVE.replace("drive_link", "sharing")), key);
+    assert.strictEqual(linkKey(`./api/stream?src=${encodeURIComponent(DRIVE)}`), key);
+    assert.notStrictEqual(linkKey(DRIVE.replace("1AbC", "2AbC")), key);
+    assert.strictEqual(linkKey("./audio/song.mp3"), "./audio/song.mp3");
 });
 
 test("file names become artist and title", () => {

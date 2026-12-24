@@ -2,7 +2,7 @@ const http = require("http");
 const fs = require("fs");
 const path = require("path");
 const vm = require("vm");
-const { createSources, resolveLink } = require("./sources");
+const { createSources, resolveLink, linkKey } = require("./sources");
 
 const PORT = Number(process.env.PORT || 3001);
 const VISUALIZER_DIR = process.env.VISUALIZER_DIR || "/app";
@@ -234,7 +234,8 @@ function sendJson(res, statusCode, payload) {
     res.end(JSON.stringify(payload));
 }
 
-// Adds a song from a link to the shared list. Only the link is saved, not the song.
+// Adds a song from a link to the shared list, or updates it when that file is already in there.
+// Only the link is saved, not the song.
 function addLink(body) {
     const text = (name) => String(body[name] || "").trim().slice(0, 300);
     const src = String(body.src || "").trim();
@@ -246,7 +247,12 @@ function addLink(body) {
         throw Object.assign(new Error("This is not a valid link"), { status: 400 });
     }
 
-    let cover = "./cover/mcat.png";
+    const { raw, songList } = readSettingsData();
+    const songs = songList.filter((item) => item && !item.Info && item.Title);
+    const key = linkKey(src);
+    const existing = songs.find((item) => linkKey(item.Audio) === key);
+
+    let cover = "";
     const wanted = String(body.cover || "");
     const embedded = /^data:image\/(jpeg|png);base64,([A-Za-z0-9+/=]+)$/.exec(wanted);
     if (embedded) {
@@ -257,17 +263,25 @@ function addLink(body) {
         cover = wanted;
     }
 
+    const keepCover = !cover && existing;
     const entry = {
         Artist: artist,
         Title: title,
         Additional: text("additional") || false,
         Audio: relayed ? `./api/stream?src=${encodeURIComponent(src)}` : src,
-        Cover: cover,
+        Cover: cover || (existing && existing.Cover) || "./cover/mcat.png",
         Genre: text("genre") || "Default",
-        CoverLink: /^https:\/\/(music|itunes)\.apple\.com\/[^\s"'<>]+$/.test(String(body.coverLink || "")) ? body.coverLink : undefined
+        CoverLink: keepCover ? existing.CoverLink : /^https:\/\/(music|itunes)\.apple\.com\/[^\s"'<>]+$/.test(String(body.coverLink || "")) ? body.coverLink : undefined
     };
-    appendSongToSettingsJs(entry);
-    return entry;
+    if (!existing) {
+        appendSongToSettingsJs(entry);
+        return { track: entry, updated: false };
+    }
+    // Update it in its own place; any other rows with the same file are doubles
+    writeSongListToSettingsJs(raw, songs
+        .filter((item) => item === existing || linkKey(item.Audio) !== key)
+        .map((item) => (item === existing ? entry : item)));
+    return { track: entry, updated: true };
 }
 
 function readJson(req, limit) {
@@ -307,7 +321,7 @@ async function handleLinks(req, res, url) {
         if (!UPLOAD_PASSWORD || body.password !== UPLOAD_PASSWORD) {
             sendJson(res, 401, { error: "Invalid password" });
         } else {
-            sendJson(res, 200, { track: addLink(body) });
+            sendJson(res, 200, addLink(body));
         }
     } else {
         return false;
