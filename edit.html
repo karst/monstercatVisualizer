@@ -273,7 +273,7 @@
                 }
 
                 statusEl.style.color = "#7CFC9A";
-                statusEl.textContent = `${data.message}. Reload the visualizer to apply changes.`;
+                statusEl.textContent = `${data.message}. The visualizer picks it up within a few seconds.`;
                 await loadTracks(chosenIdx);
             } catch (err) {
                 statusEl.style.color = "#FF7B7B";
@@ -322,7 +322,7 @@
                 }
 
                 statusEl.style.color = "#7CFC9A";
-                statusEl.textContent = `${data.message}. Reload the visualizer to apply changes.`;
+                statusEl.textContent = `${data.message}. The visualizer picks it up within a few seconds.`;
                 await loadTracks();
             } catch (err) {
                 statusEl.style.color = "#FF7B7B";

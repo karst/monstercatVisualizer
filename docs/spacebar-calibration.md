@@ -25,3 +25,4 @@ A full bar is about 379 px. The Chrome figures cover 2:03-2:55. Window settings 
 - Bars and particles share one canvas and one loop (`visualizer.js`). If a device cannot keep up, the canvas resolution goes down in steps.
 - The audible sound is held back by up to 0.1 s (`SYNC_SECONDS`), because the bars need that time to react. Raise it if the bars trail the beat, lower it if they are early.
 - Tests: `node --test test/spacebar.test.js`
+- Every song is measured once per browser and analysed at the loudness of the calibration song (`REFERENCE_LEVEL`), so quieter songs fill the bars too. This replaces adjusting the Power slider per song. The sound itself does not change.

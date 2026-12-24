@@ -40,6 +40,14 @@ const player = (() => {
         setTimeout(sync, 300); // the real device delay is only known once sound is running
     });
 
+    // Browsers can leave the audio engine suspended after a page load, which would freeze sound and bars
+    const wake = () => {
+        if (!audioEl.paused && audioCtx.state !== "running") audioCtx.resume().catch(() => {});
+    };
+    setInterval(wake, 1000);
+    document.addEventListener("pointerdown", wake);
+    document.addEventListener("keydown", wake);
+
     return {
         audioCtx, tap, spaceBar,
         samples: new Float32Array(tap.fftSize),
@@ -49,12 +57,72 @@ const player = (() => {
 })();
 window.player = player;
 
+// ---- Song level ----
+
+// SpaceBar only fills its bars when a song is as loud as the one it was calibrated on. In FL Studio the Power
+// slider makes up for that by hand. Here every song is measured once and its analysis level is evened out.
+const REFERENCE_LEVEL = -5.3; // dB, the loud parts of the calibration song
+const LEVEL_BLOCK = 0.4; // seconds
+const MAX_BOOST = 12;
+const MAX_CUT = 3;
+
+let songGain = 0;
+let shownGain = 0;
+
+/** Loudness of the loud parts of a song: the 95th percentile of its 0.4 s blocks, in dB. */
+async function measureLevel(url) {
+    const key = `level:${url}`;
+    try {
+        const saved = localStorage.getItem(key);
+        if (saved !== null) return Number(saved);
+    } catch (_) { /* no storage: measure every time */ }
+
+    const response = await fetch(url);
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const audio = await new OfflineAudioContext(1, 1, 22050).decodeAudioData(await response.arrayBuffer());
+    const left = audio.getChannelData(0);
+    const right = audio.getChannelData(audio.numberOfChannels - 1);
+    const size = Math.round(LEVEL_BLOCK * audio.sampleRate);
+    const blocks = [];
+    for (let start = 0; start + size <= left.length; start += size) {
+        let sum = 0;
+        let count = 0;
+        for (let i = start; i < start + size; i += 3) {
+            const v = (left[i] + right[i]) / 2;
+            sum += v * v;
+            count++;
+        }
+        blocks.push(sum / count);
+    }
+    if (!blocks.length) return REFERENCE_LEVEL;
+    blocks.sort((a, b) => a - b);
+    const level = 10 * Math.log10(blocks[Math.floor((blocks.length - 1) * 0.95)] + 1e-12);
+    try {
+        localStorage.setItem(key, level.toFixed(2));
+    } catch (_) { /* no storage: measure every time */ }
+    return level;
+}
+
+audioEl.addEventListener("loadedmetadata", async () => {
+    const url = audioEl.src;
+    songGain = 0;
+    try {
+        const level = await measureLevel(url);
+        if (audioEl.src !== url) return; // another song has started meanwhile
+        songGain = Math.max(-MAX_CUT, Math.min(MAX_BOOST, REFERENCE_LEVEL - level));
+    } catch (err) {
+        console.warn("Could not measure the song level:", err);
+    }
+});
+
 let audioClock = 0;
 
 /** Bar levels for this frame. */
 function readLevels(dt) {
     const { audioCtx, tap, samples, spaceBar } = player;
     tap.getFloatTimeDomainData(samples);
+    shownGain += (songGain - shownGain) * Math.min(1, dt * 3); // no visible jump
+    spaceBar.setGain(shownGain);
 
     // A smooth clock that follows the blocky audio clock
     const newest = audioCtx.currentTime;

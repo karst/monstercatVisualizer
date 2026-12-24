@@ -417,8 +417,9 @@
                 });
             }
 
-            // Populate dropdown from songList (index 0 is the Info object)
-            if (selectEl && typeof songList !== "undefined") {
+            // Fill the dropdown from songList (index 0 is the Info object)
+            function fillTrackList() {
+                selectEl.replaceChildren();
                 songList.forEach((item, idx) => {
                     if (idx === 0 || !item.Title) return;
                     const option = document.createElement("option");
@@ -426,6 +427,10 @@
                     option.textContent = `${item.Artist ? item.Artist + " - " : ""}${item.Title}`;
                     selectEl.appendChild(option);
                 });
+            }
+
+            if (selectEl && typeof songList !== "undefined") {
+                fillTrackList();
 
                 // Sync dropdown selection when getSong() picks a track
                 if (typeof getSong === "function") {
@@ -508,6 +513,19 @@
                 overlayEl.addEventListener("mouseenter", () => showOverlay(true));
             }
 
+            // Takes over a changed song list while the current song keeps playing
+            function applySettings(text) {
+                const fresh = new Function(`${text}\nreturn { settings, songList };`)();
+                Object.assign(settings.genreColors, fresh.settings.genreColors);
+                songList = fresh.songList;
+                lastSongs = [];
+                if (selectEl) {
+                    fillTrackList();
+                    const current = song ? songList.findIndex((s) => s.Audio && s.Audio === song.Audio) : -1;
+                    selectEl.value = current > 0 ? String(current) : "";
+                }
+            }
+
             // Watch settings.js for changes from upload.html or edit.html
             async function checkSettingsUpdates() {
                 try {
@@ -519,8 +537,8 @@
                         return;
                     }
                     if (text !== lastSettingsSnapshot) {
+                        applySettings(text);
                         lastSettingsSnapshot = text;
-                        window.location.reload();
                     }
                 } catch (_) {
                     // Ignore transient network errors

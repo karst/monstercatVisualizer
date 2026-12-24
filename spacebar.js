@@ -131,6 +131,8 @@
             };
         });
 
+        let gainDb = 0; // evens out quiet and loud songs, see setGain
+
         // `end` is the index just after the newest sample to use
         function analyse(samples, end) {
             const start = end - winLen;
@@ -150,8 +152,9 @@
                 } else {
                     v = mag[b.i] * (1 - b.f) + mag[b.i + 1] * b.f;
                 }
-                const db = 20 * Math.log10(v + 1e-9);
-                levels[w] = clamp(offset[w] + slope[w] / 100 * (db + 60), 0, 4);
+                const db = 20 * Math.log10(v + 1e-9) + gainDb;
+                const level = offset[w] + slope[w] / 100 * (db + 60);
+                levels[w] = level > 0 ? Math.min(level, 4) : 0; // also catches NaN, which would stick in the smoothing
             }
             return levels;
         }
@@ -162,7 +165,7 @@
         const kickMax = Math.pow(10, -23 / 20);
         const kick = () => clamp((Math.max(...kickBins.map((i) => mag[i])) - kickMin) / (kickMax - kickMin), 0, 1);
 
-        return { analyse, kick, fftSize, winLen };
+        return { analyse, kick, setGain: (db) => { gainDb = db; }, fftSize, winLen };
     }
 
     /** Part 2: the plugin. Call step() once per 1/60 s; it returns the 32 point levels (0-1, before the Ceiling). */
@@ -336,7 +339,8 @@
             return shown;
         }
 
-        return { update, kick: () => kickLevel, fftSize: adapter.fftSize };
+        // setGain: analyse the song as if it were this many dB louder. The sound itself does not change.
+        return { update, kick: () => kickLevel, setGain: adapter.setGain, fftSize: adapter.fftSize };
     }
 
     // Bar length in px for a level: the plugin's Ceiling, floor thickness and height scale at 25 px per bar

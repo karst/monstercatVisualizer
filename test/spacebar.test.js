@@ -38,3 +38,16 @@ test("refresh rate and sample rate do not change the result", () => {
 test("a full bar is as tall as in the FL render", () => {
     assert.ok(Math.abs(SpaceBar.barLength(1) - 379) < 1);
 });
+
+test("setGain makes a quiet song look like a loud one", () => {
+    const levels = (amp, gain) => {
+        const bar = SpaceBar.createSpaceBar(44100);
+        bar.setGain(gain);
+        const audio = sine(981, 44100, 1, amp);
+        let out;
+        for (let end = bar.fftSize; end <= audio.length; end += 735) out = bar.update(audio.subarray(end - bar.fftSize, end), 1 / 60);
+        return Array.from(out);
+    };
+    const loud = levels(0.1, 0);
+    levels(0.05, 20 * Math.log10(2)).forEach((v, x) => assert.ok(Math.abs(v - loud[x]) < 1e-3));
+});
