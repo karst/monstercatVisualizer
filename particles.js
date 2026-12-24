@@ -4,6 +4,23 @@
 const canvas = document.getElementById('particleCanvas');
 const ctx = canvas.getContext('2d');
 
+// Fixed drawing size; CSS scales it to the page
+const FIELD_WIDTH = 1536;
+const FIELD_HEIGHT = 864;
+
+// Clouds are soft blurs, so they are drawn on a small canvas and scaled up.
+// 1% opacity is too faint for 8-bit colour, so they are drawn at 4% and the whole layer at 25%.
+const CLOUD_SCALE = 1 / 4;
+const CLOUD_OPACITY = 0.04;
+const CLOUD_LAYER_OPACITY = 0.25;
+const CLOUD_SPRITE_RADIUS = 64;
+const cloudCanvas = document.createElement('canvas');
+const cloudCtx = cloudCanvas.getContext('2d');
+const cloudSprites = new Map();
+
+// Longest time one frame may simulate, so returning to a background tab does not spawn a burst
+const MAX_DELTA = 100;
+
 let particles = [];
 let lines = [];
 let clouds = [];
@@ -12,217 +29,161 @@ let particleColor = '#FFFFFF';
 let animationSpeed = 3;
 let lastTimestamp = 0;
 
+const baseParticleSpawnInterval = 100;
+const baseLineSpawnInterval = 1500;
+const baseCloudSpawnInterval = 400;
+
 let particleSpawnTimeAccumulator = 0;
 let lineSpawnTimeAccumulator = 0;
 let cloudSpawnTimeAccumulator = 0;
 
-let baseParticleSpawnInterval = 100;
-let baseLineSpawnInterval = 1500;
-let baseCloudSpawnInterval = 400;
+window.addEventListener('load', () => {
+    if (!settings.particles) return;
+    canvas.width = FIELD_WIDTH;
+    canvas.height = FIELD_HEIGHT;
+    cloudCanvas.width = FIELD_WIDTH * CLOUD_SCALE;
+    cloudCanvas.height = FIELD_HEIGHT * CLOUD_SCALE;
+    lastTimestamp = performance.now();
+    requestAnimationFrame(animate);
+});
 
-function resizeCanvas() {
-    const rect = canvas.getBoundingClientRect();
-    canvas.width = rect.width;
-    canvas.height = rect.height;
-    particles = [];
-    lines = [];
-    clouds = [];
-}
-
-window.onload = function () {
-    if(!settings.particles) return
-    resizeCanvas();
-    animate(0);
-};
-
-class Particle {
-    constructor(x, y, radius, color, speedX, speedY, opacity) {
-        this.x = x;
-        this.y = y;
-        this.radius = radius;
-        this.color = color;
-        this.speedX = speedX;
-        this.speedY = speedY;
-        this.opacity = opacity;
-    }
-
-    update(deltaTime) {
-        this.x += this.speedX * animationSpeed * (deltaTime / 16.67);
-        this.y += this.speedY * animationSpeed * (deltaTime / 16.67);
-    }
-
-    draw(ctx) {
-        ctx.save();
-        ctx.globalAlpha = this.opacity;
-        ctx.beginPath();
-        ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2, false);
-        ctx.fillStyle = this.color;
-        ctx.fill();
-        ctx.restore();
-    }
-}
-
-class Cloud {
-    constructor(x, y, radius, color, speedX, speedY, opacity) {
-        this.x = x;
-        this.y = y;
-        this.radius = radius;
-        this.color = color;
-        this.speedX = speedX;
-        this.speedY = speedY;
-        this.opacity = opacity;
-    }
-
-    update(deltaTime) {
-        this.x += this.speedX * animationSpeed * (deltaTime / 16.67);
-        this.y += this.speedY * animationSpeed * (deltaTime / 16.67);
-    }
-
-    draw(ctx) {
-        ctx.save();
-        ctx.globalAlpha = this.opacity;
-        const gradient = ctx.createRadialGradient(this.x, this.y, this.radius * 0.5, this.x, this.y, this.radius);
-        gradient.addColorStop(0, this.color);
-        gradient.addColorStop(1, 'rgba(255, 255, 255, 0)');
-        ctx.beginPath();
-        ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2, false);
-        ctx.fillStyle = gradient;
-        ctx.fill();
-        ctx.restore();
-    }
-}
-
-class Line {
-    constructor(x1, y1, length, angle, color, opacity, moveSpeed, lineWidth) {
-        this.x1 = x1;
-        this.y1 = y1;
-        this.length = length;
-        this.angle = angle;
-        this.color = color;
-        this.opacity = opacity;
-        this.moveSpeed = moveSpeed;
-        this.lineWidth = lineWidth;
-    }
-
-    update(deltaTime) {
-        const currentSpeed = this.moveSpeed * animationSpeed * (deltaTime / 16.67);
-        this.x1 += currentSpeed * Math.cos(this.angle);
-        this.y1 += currentSpeed * Math.sin(this.angle);
-        this.x2 = this.x1 + this.length * Math.cos(this.angle);
-        this.y2 = this.y1 + this.length * Math.sin(this.angle);
-    }
-
-    draw(ctx) {
-        ctx.save();
-        ctx.globalAlpha = this.opacity;
-        ctx.beginPath();
-        ctx.moveTo(this.x1, this.y1);
-        ctx.lineTo(this.x2, this.y2);
-        ctx.strokeStyle = this.color;
-        ctx.lineWidth = this.lineWidth;
-        ctx.stroke();
-        ctx.restore();
-    }
+function randomBetween(min, max) {
+    return Math.random() * (max - min) + min;
 }
 
 function generateParticle() {
-    const radius = Math.random() * 1 + 0.5;
-    const x = 0 - radius * (Math.random() * 2 + 1);
-    const yMin = canvas.height * 0.05;
-    const yMax = canvas.height * 0.95;
-    const y = yMin + Math.random() * (yMax - yMin) * 0.5 + (canvas.height * 0.25);
-    const color = '#FFFFFF';
-    const opacity = Math.random() * (0.7 - 0.2) + 0.2;
-    const speedX = Math.random() * 0.5 + 0.2;
-    const speedY = (Math.random() - 0.5) * 0.5;
-    particles.push(new Particle(x, y, radius, color, speedX, speedY, opacity));
+    const radius = randomBetween(0.5, 1.5);
+    particles.push({
+        x: -radius * randomBetween(1, 3),
+        y: FIELD_HEIGHT * randomBetween(0.3, 0.75),
+        radius,
+        opacity: randomBetween(0.2, 0.7),
+        speedX: randomBetween(0.2, 0.7),
+        speedY: randomBetween(-0.25, 0.25)
+    });
 }
 
 function generateCloud() {
-    const radius = Math.random() * (200 - 50) + 50;
-    const x = 0 - radius * (Math.random() * 2 + 1);
-    const yMin = canvas.height * 0.4;
-    const yMax = canvas.height * 0.6;
-    const y = yMin + Math.random() * (yMax - yMin);
-    const color = Math.random() < 0.6 ? '#B0B0B0' : particleColor;
-    const opacity = 0.01;
-    const speedX = Math.random() * 0.5 + 0.2;
-    const speedY = (Math.random() - 0.5) * 0.5;
-    clouds.push(new Cloud(x, y, radius, color, speedX, speedY, opacity));
+    const radius = randomBetween(50, 200);
+    clouds.push({
+        x: -radius * randomBetween(1, 3),
+        y: FIELD_HEIGHT * randomBetween(0.4, 0.6),
+        radius,
+        sprite: cloudSprite(Math.random() < 0.6 ? '#B0B0B0' : particleColor),
+        speedX: randomBetween(0.2, 0.7),
+        speedY: randomBetween(-0.25, 0.25)
+    });
 }
 
 function generateLine() {
-    const x1 = 0 - (Math.random() * 100 + 50);
-    const yMin = canvas.height * 0.05;
-    const yMax = canvas.height * 0.95;
-    const y1 = yMin + Math.random() * (yMax - yMin);
-    const length = Math.random() * (7 - 3) + 3;
-    const angle = (Math.random() - 0.5) * Math.PI / 4;
-    const lineWidth = 2;
-    const color = particleColor;
-    const opacity = 1;
-    const moveSpeed = Math.random() * 0.5 + 0.2;
-    lines.push(new Line(x1, y1, length, angle, color, opacity, moveSpeed, lineWidth));
+    const angle = randomBetween(-0.5, 0.5) * Math.PI / 4;
+    const length = randomBetween(3, 7);
+    const speed = randomBetween(0.2, 0.7);
+    lines.push({
+        x: -randomBetween(50, 150),
+        y: FIELD_HEIGHT * randomBetween(0.05, 0.95),
+        radius: length, // reach, for the off-screen check
+        dx: length * Math.cos(angle),
+        dy: length * Math.sin(angle),
+        color: particleColor,
+        speedX: speed * Math.cos(angle),
+        speedY: speed * Math.sin(angle)
+    });
+}
+
+// One pre-drawn blur per colour, instead of a new gradient per cloud per frame
+function cloudSprite(color) {
+    let sprite = cloudSprites.get(color);
+    if (!sprite) {
+        const r = CLOUD_SPRITE_RADIUS;
+        sprite = document.createElement('canvas');
+        sprite.width = sprite.height = r * 2;
+        const spriteCtx = sprite.getContext('2d');
+        const gradient = spriteCtx.createRadialGradient(r, r, r * 0.5, r, r, r);
+        gradient.addColorStop(0, color);
+        gradient.addColorStop(1, 'rgba(255, 255, 255, 0)');
+        spriteCtx.fillStyle = gradient;
+        spriteCtx.fillRect(0, 0, r * 2, r * 2);
+        cloudSprites.set(color, sprite);
+    }
+    return sprite;
+}
+
+function spawn(accumulated, baseInterval, generate) {
+    const interval = baseInterval / animationSpeed;
+    while (accumulated >= interval) {
+        generate();
+        accumulated -= interval;
+    }
+    return accumulated;
+}
+
+// Moves everything and drops what has left the screen (items start left of it, so that side does not count)
+function advance(items, distance) {
+    let kept = 0;
+    for (const item of items) {
+        item.x += item.speedX * distance;
+        item.y += item.speedY * distance;
+        if (item.x - item.radius <= FIELD_WIDTH &&
+            item.y + item.radius >= 0 &&
+            item.y - item.radius <= FIELD_HEIGHT) {
+            items[kept++] = item;
+        }
+    }
+    items.length = kept;
+}
+
+function drawParticles() {
+    ctx.fillStyle = '#FFFFFF';
+    for (const p of particles) {
+        ctx.globalAlpha = p.opacity;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
+        ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+}
+
+function drawLines() {
+    ctx.lineWidth = 2;
+    for (const line of lines) {
+        ctx.strokeStyle = line.color;
+        ctx.beginPath();
+        ctx.moveTo(line.x, line.y);
+        ctx.lineTo(line.x + line.dx, line.y + line.dy);
+        ctx.stroke();
+    }
+}
+
+function drawClouds() {
+    cloudCtx.clearRect(0, 0, cloudCanvas.width, cloudCanvas.height);
+    cloudCtx.globalAlpha = CLOUD_OPACITY;
+    cloudCtx.globalCompositeOperation = 'lighter';
+    for (const c of clouds) {
+        const size = c.radius * 2 * CLOUD_SCALE;
+        cloudCtx.drawImage(c.sprite, (c.x - c.radius) * CLOUD_SCALE, (c.y - c.radius) * CLOUD_SCALE, size, size);
+    }
+    ctx.globalAlpha = CLOUD_LAYER_OPACITY;
+    ctx.drawImage(cloudCanvas, 0, 0, FIELD_WIDTH, FIELD_HEIGHT);
+    ctx.globalAlpha = 1;
 }
 
 function animate(timestamp) {
-    const deltaTime = timestamp - lastTimestamp;
+    const deltaTime = Math.min(Math.max(0, timestamp - lastTimestamp), MAX_DELTA);
     lastTimestamp = timestamp;
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-    const desiredParticleSpawnInterval = baseParticleSpawnInterval / animationSpeed;
-    particleSpawnTimeAccumulator += deltaTime;
-    while (particleSpawnTimeAccumulator >= desiredParticleSpawnInterval) {
-        generateParticle();
-        particleSpawnTimeAccumulator -= desiredParticleSpawnInterval;
-    }
-    const desiredLineSpawnInterval = baseLineSpawnInterval / animationSpeed;
-    lineSpawnTimeAccumulator += deltaTime;
-    while (lineSpawnTimeAccumulator >= desiredLineSpawnInterval) {
-        generateLine();
-        lineSpawnTimeAccumulator -= desiredLineSpawnInterval;
-    }
-    const desiredCloudSpawnInterval = baseCloudSpawnInterval / animationSpeed;
-    cloudSpawnTimeAccumulator += deltaTime;
-    while (cloudSpawnTimeAccumulator >= desiredCloudSpawnInterval) {
-        generateCloud();
-        cloudSpawnTimeAccumulator -= desiredCloudSpawnInterval;
-    }
-    for (let i = 0; i < particles.length; i++) {
-        const particle = particles[i];
-        particle.update(deltaTime);
-        particle.draw(ctx);
-        if (particle.x - particle.radius > canvas.width ||
-            particle.y + particle.radius < 0 ||
-            particle.y - particle.radius > canvas.height) {
-            particles.splice(i, 1);
-            i--;
-        }
-    }
-    for (let i = 0; i < lines.length; i++) {
-        const line = lines[i];
-        line.update(deltaTime);
-        line.draw(ctx);
-        const maxX = Math.max(line.x1, line.x2);
-        const minX = Math.min(line.x1, line.x2);
-        const maxY = Math.max(line.y1, line.y2);
-        const minY = Math.min(line.y1, line.y2);
-        if (minX > canvas.width || maxY < 0 || minY > canvas.height) {
-            lines.splice(i, 1);
-            i--;
-        }
-    }
-    for (let i = 0; i < clouds.length; i++) {
-        const cloud = clouds[i];
-        cloud.update(deltaTime);
-        cloud.draw(ctx);
-        const maxX = Math.max(cloud.x1, cloud.x2);
-        const minX = Math.min(cloud.x1, cloud.x2);
-        const maxY = Math.max(cloud.y1, cloud.y2);
-        const minY = Math.min(cloud.y1, cloud.y2);
-        if (minX > canvas.width || maxY < 0 || minY > canvas.height) {
-            clouds.splice(i, 1);
-            i--;
-        }
-    }
+
+    particleSpawnTimeAccumulator = spawn(particleSpawnTimeAccumulator + deltaTime, baseParticleSpawnInterval, generateParticle);
+    lineSpawnTimeAccumulator = spawn(lineSpawnTimeAccumulator + deltaTime, baseLineSpawnInterval, generateLine);
+    cloudSpawnTimeAccumulator = spawn(cloudSpawnTimeAccumulator + deltaTime, baseCloudSpawnInterval, generateCloud);
+
+    const distance = animationSpeed * (deltaTime / 16.67);
+    advance(particles, distance);
+    advance(lines, distance);
+    advance(clouds, distance);
+
+    ctx.clearRect(0, 0, FIELD_WIDTH, FIELD_HEIGHT);
+    drawParticles();
+    drawLines();
+    drawClouds();
     requestAnimationFrame(animate);
 }

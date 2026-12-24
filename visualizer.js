@@ -1,4 +1,3 @@
-let first = false;
 const container = document.getElementById("visualizer");
 
 let frameRate = 120;
@@ -70,11 +69,6 @@ function initAudioMotion() {
                 const tempBars = instance.getBars();
                 if (!Array.isArray(tempBars) || tempBars.length === 0) return;
 
-                if (!first) {
-                    console.log(tempBars);
-                    first = true;
-                }
-
                 const idx4 = Math.min(PARTICLE_BARS[0], tempBars.length - 1);
                 const idx5 = Math.min(PARTICLE_BARS[1], tempBars.length - 1);
                 particleSpeed(Math.max(readBarValue(tempBars[idx4]), readBarValue(tempBars[idx5])) * 100);
@@ -96,6 +90,7 @@ function startBars(analyzer) {
 
     const samples = new Float32Array(tap.fftSize);
     const bars = Array.from(document.querySelectorAll("#visualizer .bar"));
+    const shown = new Array(bars.length).fill("");
     let last = performance.now();
 
     function draw(now) {
@@ -110,7 +105,11 @@ function startBars(analyzer) {
         bars.forEach((bar, i) => {
             const x = i >> 1;
             const level = i % 2 ? (levels[x] + levels[x + 1]) / 2 : levels[x];
-            bar.style.width = `${SpaceBar.barLength(level).toFixed(2)}px`;
+            const width = `${SpaceBar.barLength(level).toFixed(1)}px`;
+            if (width !== shown[i]) {
+                shown[i] = width;
+                bar.style.width = width;
+            }
         });
     }
     requestAnimationFrame(draw);
