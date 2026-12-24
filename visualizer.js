@@ -1,170 +1,228 @@
-const container = document.getElementById("visualizer");
-
-let frameRate = 120;
-const cssSmooth = false;
-
-if (cssSmooth && frameRate >= 60) {
-    frameRate = 60;
-}
-
-if (container) {
-    container.innerHTML = "";
-    for (let x = 0; x < 63; x++) {
-        if (cssSmooth) {
-            container.innerHTML += `<div id="bar-${x}" class="bar" style="width: 2px; height: 17px; margin-top: 8px; background: white; transition: width ${(1000 / frameRate) / 1000}s ease, background 1s ease; box-shadow: 2px 2px 10px black;"></div>`;
-        } else {
-            container.innerHTML += `<div id="bar-${x}" class="bar" style="width: 2px; height: 17px; margin-top: 8px; background: white; transition: background 1s ease; box-shadow: 2px 2px 10px black;"></div>`;
-        }
-    }
-}
-
-let c = 0;
-
-setInterval(() => {
-    c = 0;
-}, 1000 / frameRate);
-
-let energyLow = 0;
-let audioMotion = null;
-
-// audioMotion bars that drive the particle speed (kick range)
-const PARTICLE_BARS = [5, 7];
-
-function readBarValue(bar) {
-    if (!bar) return 0;
-    if (Array.isArray(bar.value) && typeof bar.value[0] === "number" && Number.isFinite(bar.value[0])) {
-        return bar.value[0];
-    }
-    if (typeof bar.value === "number" && Number.isFinite(bar.value)) {
-        return bar.value;
-    }
-    if (typeof bar.energy === "number" && Number.isFinite(bar.energy)) {
-        return bar.energy;
-    }
-    return 0;
-}
-
-function initAudioMotion() {
-    const AnalyzerCtor = window.AudioMotionAnalyzer || (typeof AudioMotionAnalyzer !== "undefined" ? AudioMotionAnalyzer : null);
-    const audioElement = document.getElementById("audio");
-
-    if (!AnalyzerCtor || !audioElement || audioMotion) {
-        return;
-    }
-
-    audioMotion = new AnalyzerCtor(
-        null,
-        {
-            source: audioElement,
-            useCanvas: false,
-            linearAmplitude: true,
-            maxDecibels: -23,
-            minDecibels: -90,
-            smoothing: 0.7,
-            frequencyScale: "bark",
-            onCanvasDraw: (instance) => {
-                c++;
-                if (c !== 1) return;
-
-                const tempBars = instance.getBars();
-                if (!Array.isArray(tempBars) || tempBars.length === 0) return;
-
-                const idx4 = Math.min(PARTICLE_BARS[0], tempBars.length - 1);
-                const idx5 = Math.min(PARTICLE_BARS[1], tempBars.length - 1);
-                particleSpeed(Math.max(readBarValue(tempBars[idx4]), readBarValue(tempBars[idx5])) * 100);
-            }
-        }
-    );
-
-    window.audioMotion = audioMotion;
-    startBars(audioMotion);
-}
-
-// Draws the bars with the SpaceBar calibration (spacebar.js), from its own tap on the audio.
-function startBars(analyzer) {
-    const audioCtx = analyzer.audioCtx;
-    const spaceBar = SpaceBar.createSpaceBar(audioCtx.sampleRate);
-    const tap = audioCtx.createAnalyser();
-    tap.fftSize = spaceBar.fftSize;
-    analyzer.connectedSources.forEach((source) => source.connect(tap));
-
-    const samples = new Float32Array(tap.fftSize);
-    const bars = Array.from(document.querySelectorAll("#visualizer .bar"));
-    const shown = new Array(bars.length).fill("");
-    let last = performance.now();
-
-    function draw(now) {
-        requestAnimationFrame(draw);
-        const dt = Math.max(0, now - last) / 1000;
-        last = now;
-
-        tap.getFloatTimeDomainData(samples);
-        const levels = spaceBar.update(samples, dt);
-
-        // Even bars are the 32 points, odd bars the average of their neighbours
-        bars.forEach((bar, i) => {
-            const x = i >> 1;
-            const level = i % 2 ? (levels[x] + levels[x + 1]) / 2 : levels[x];
-            const width = `${SpaceBar.barLength(level).toFixed(1)}px`;
-            if (width !== shown[i]) {
-                shown[i] = width;
-                bar.style.width = width;
-            }
-        });
-    }
-    requestAnimationFrame(draw);
-}
-
-window.addEventListener("audiomotion-ready", initAudioMotion);
-document.addEventListener("DOMContentLoaded", () => {
-    initAudioMotion();
-    setTimeout(initAudioMotion, 150);
-});
+// The drawing engine: one canvas and one loop for the bars and the particle field,
+// plus the audio graph behind it. The bar maths lives in spacebar.js.
 
 const audioEl = document.getElementById("audio");
-if (audioEl) {
-    audioEl.onplay = () => {
-        console.log("Audio started playing");
-        energyLow = 0;
+const stage = document.getElementById("stage");
+
+// ---- Audio ----
+
+// The bars need some time to react: the analysis window, the smoothing and the screen itself.
+// The audible sound is held back by this much, so that bars and beat land together.
+const SYNC_SECONDS = 0.1;
+// The browser hands over audio in blocks. Staying this far behind the newest block keeps the movement even.
+const BLOCK_MARGIN = 0.025;
+
+const player = (() => {
+    const Ctor = window.AudioContext || window.webkitAudioContext;
+    const audioCtx = new Ctor({ latencyHint: "interactive" });
+    const source = audioCtx.createMediaElementSource(audioEl);
+    const volume = audioCtx.createGain();
+    const soundDelay = audioCtx.createDelay(1);
+    const barsDelay = audioCtx.createDelay(1);
+    const tap = audioCtx.createAnalyser();
+    const spaceBar = SpaceBar.createSpaceBar(audioCtx.sampleRate);
+    tap.fftSize = spaceBar.fftSize * 2; // extra history, to look back past the newest block
+
+    source.connect(volume).connect(soundDelay).connect(audioCtx.destination);
+    source.connect(barsDelay).connect(tap);
+
+    // Speakers and Bluetooth add their own delay. If that is more than the bars need, hold back the bars instead.
+    function sync() {
+        const device = audioCtx.outputLatency || audioCtx.baseLatency || 0;
+        const hold = SYNC_SECONDS - device;
+        if (Math.abs(soundDelay.delayTime.value - barsDelay.delayTime.value - hold) < 0.015) return;
+        soundDelay.delayTime.value = Math.min(1, Math.max(0, hold));
+        barsDelay.delayTime.value = Math.min(1, Math.max(0, -hold));
+    }
+    sync();
+    audioEl.addEventListener("play", () => {
+        audioCtx.resume().catch(() => {});
+        setTimeout(sync, 300); // the real device delay is only known once sound is running
+    });
+
+    return {
+        audioCtx, tap, spaceBar,
+        samples: new Float32Array(tap.fftSize),
+        get volume() { return volume.gain.value; },
+        set volume(v) { volume.gain.value = v; }
     };
+})();
+window.player = player;
+
+let audioClock = 0;
+
+/** Bar levels for this frame. */
+function readLevels(dt) {
+    const { audioCtx, tap, samples, spaceBar } = player;
+    tap.getFloatTimeDomainData(samples);
+
+    // A smooth clock that follows the blocky audio clock
+    const newest = audioCtx.currentTime;
+    const before = audioClock;
+    if (audioCtx.state === "running") audioClock += dt;
+    const error = newest - BLOCK_MARGIN - audioClock;
+    audioClock += Math.abs(error) > 0.1 ? error : error * 0.05;
+    audioClock = Math.max(before, Math.min(audioClock, newest));
+
+    return spaceBar.update(samples, audioClock - before, newest - audioClock);
 }
 
-setInterval(() => {
-    const a = document.getElementById("audio");
-    if (!a || a.paused || a.currentTime < 10) {
-        energyLow = 0;
-        return;
-    }
+// ---- Bars ----
 
-    if (audioMotion && audioMotion._energy && audioMotion._energy.val === 0) {
-        energyLow++;
-        console.log("Energy low: " + (10 - energyLow));
-        if (energyLow > 10) {
-            energyLow = 0;
-            console.log("Energy too low, stopping song");
-            if (typeof getSong === "function") {
-                getSong();
-            }
-        }
+const BARS = 63;
+const BAR_PITCH = 25;
+const BAR_WIDTH = 17;
+const BARS_LEFT = 176;
+const BARS_BOTTOM = 543;
+const SHADOW_PAD = 12;
+
+let barColor = [255, 255, 255];
+let barFrom = barColor;
+let barTo = barColor;
+let barFade = 1;
+
+// Soft shadow behind a bar, drawn once and stretched to the bar's length
+const shadowSprite = document.createElement("canvas");
+shadowSprite.width = BAR_WIDTH + SHADOW_PAD * 2;
+shadowSprite.height = 40 + SHADOW_PAD * 2;
+(() => {
+    const s = shadowSprite.getContext("2d");
+    s.shadowColor = "black";
+    s.shadowBlur = 10;
+    s.shadowOffsetX = 1000; // draw the bar itself out of view, only its shadow lands on the sprite
+    s.fillRect(SHADOW_PAD - 1000, SHADOW_PAD, BAR_WIDTH, 40);
+})();
+
+function drawBarShadow(ctx, x, length) {
+    const w = shadowSprite.width;
+    const cap = SHADOW_PAD * 2;
+    const left = x + 2 - SHADOW_PAD;
+    const top = BARS_BOTTOM - length - 2 - SHADOW_PAD;
+    const height = length + SHADOW_PAD * 2;
+    const end = Math.min(cap, height / 2);
+    ctx.drawImage(shadowSprite, 0, 0, w, end, left, top, w, end);
+    if (height > end * 2) ctx.drawImage(shadowSprite, 0, cap, w, 8, left, top + end, w, height - end * 2);
+    ctx.drawImage(shadowSprite, 0, shadowSprite.height - end, w, end, left, top + height - end, w, end);
+}
+
+const lengths = new Float64Array(BARS);
+
+function drawBars(ctx, levels, dt) {
+    if (barFade < 1) {
+        barFade = Math.min(1, barFade + dt);
+        barColor = barFrom.map((v, i) => v + (barTo[i] - v) * barFade);
     }
-}, 100);
+    // Even bars are the 32 points, odd bars the average of their neighbours
+    for (let i = 0; i < BARS; i++) {
+        const x = i >> 1;
+        lengths[i] = SpaceBar.barLength(i % 2 ? (levels[x] + levels[x + 1]) / 2 : levels[x]);
+        drawBarShadow(ctx, BARS_LEFT + i * BAR_PITCH, lengths[i]);
+    }
+    ctx.fillStyle = `rgb(${barColor.map(Math.round).join(",")})`;
+    for (let i = 0; i < BARS; i++) {
+        ctx.fillRect(BARS_LEFT + i * BAR_PITCH, BARS_BOTTOM - lengths[i], BAR_WIDTH, lengths[i]);
+    }
+}
+
+function parseColor(color) {
+    const probe = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
+    probe.fillStyle = color;
+    probe.fillRect(0, 0, 1, 1);
+    return Array.from(probe.getImageData(0, 0, 1, 1).data.slice(0, 3));
+}
 
 function changeColor(genre) {
-    if (typeof settings !== "undefined" && settings.genreColorsActive) {
-        const color = settings.genreColors[genre] || settings.genreColors.Default;
-        document.querySelectorAll(".bar").forEach((bar) => {
-            bar.style.background = color;
-        });
-    }
-
-    if (typeof settings !== "undefined" && settings.genreColors) {
-        particleColor = settings.genreColors[genre] || settings.genreColors.Default;
+    const color = settings.genreColors && (settings.genreColors[genre] || settings.genreColors.Default);
+    if (!color) return;
+    particleColor = color;
+    if (settings.genreColorsActive) {
+        barFrom = barColor;
+        barTo = parseColor(color);
+        barFade = 0;
     }
 }
+
+// ---- Stage and loop ----
+
+// Without a background picture the canvas can be fully opaque, which is cheaper to put on screen
+const BASE_COLOR = "#0C0C0C";
+const hasBackground = Boolean(settings.background && settings.background.active);
+const stageCtx = stage.getContext("2d", { alpha: hasBackground });
+
+// Sharp by default. If the device cannot keep up, the resolution goes down a step.
+const QUALITY = [1, 0.75, 0.55];
+let quality = 0;
+
+function fitStage() {
+    const width = Math.min(2560, Math.max(640, window.innerWidth * (window.devicePixelRatio || 1)));
+    const target = Math.round(width * QUALITY[quality]);
+    if (stage.width === target) return;
+    stage.width = target;
+    stage.height = Math.round(target * 9 / 16);
+}
+fitStage();
+window.addEventListener("resize", fitStage);
+
+let slowFrames = 0;
+let frames = 0;
+
+function watchSpeed(dt) {
+    if (document.hidden || dt > 0.25) return;
+    frames++;
+    if (dt > 0.021) slowFrames++; // slower than about 48 fps
+    if (frames < 120) return;
+    if (slowFrames > 40 && quality < QUALITY.length - 1) {
+        quality++;
+        fitStage();
+    }
+    frames = slowFrames = 0;
+}
+
+let lastFrame = performance.now();
+
+function frame(now) {
+    requestAnimationFrame(frame);
+    const dt = Math.max(0, now - lastFrame) / 1000;
+    lastFrame = now;
+    watchSpeed(dt);
+
+    const levels = readLevels(dt);
+    particleSpeed(player.spaceBar.kick() * 100);
+
+    const { width, height } = stage;
+    stageCtx.setTransform(1, 0, 0, 1, 0, 0);
+    if (hasBackground) stageCtx.clearRect(0, 0, width, height);
+
+    if (settings.particles) {
+        // Capped, so returning to a background tab does not spawn a burst
+        updateField(Math.min(dt * 1000, 100));
+        stageCtx.drawImage(updateBackdrop(width, height, hasBackground ? null : BASE_COLOR), 0, 0);
+        stageCtx.setTransform(width / FIELD_WIDTH, 0, 0, width / FIELD_WIDTH, 0, 0);
+        drawField(stageCtx);
+    } else if (!hasBackground) {
+        stageCtx.fillStyle = BASE_COLOR;
+        stageCtx.fillRect(0, 0, width, height);
+    }
+
+    stageCtx.setTransform(width / 1920, 0, 0, width / 1920, 0, 0);
+    drawBars(stageCtx, levels, dt);
+}
+requestAnimationFrame(frame);
 
 function particleSpeed(percent) {
-    percent = Math.max(0, Math.min(100, percent));
-    if (typeof animationSpeed !== "undefined") {
-        animationSpeed = (percent / 100) * 5 + 0.5;
-    }
+    animationSpeed = Math.max(0, Math.min(100, percent)) / 100 * 5 + 0.5;
 }
+
+// Skips to the next song when the current one has gone silent for a second
+let silentTicks = 0;
+setInterval(() => {
+    if (audioEl.paused || audioEl.currentTime < 10 || player.audioCtx.state !== "running") {
+        silentTicks = 0;
+        return;
+    }
+    silentTicks = player.samples.some((v) => Math.abs(v) > 1e-4) ? 0 : silentTicks + 1;
+    if (silentTicks > 10) {
+        silentTicks = 0;
+        getSong();
+    }
+}, 100);

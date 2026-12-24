@@ -21,5 +21,7 @@ A full bar is about 379 px. The Chrome figures cover 2:03-2:55. Window settings 
 
 - The maths runs at a fixed 60 steps per second, so refresh rate does not change the movement.
 - Bar frequencies no longer depend on the browser window width.
-- The particle speed still uses audioMotion, as before.
+- The particle speed follows the kick level (33 and 38 Hz) from the same spectrum, on the scale audioMotion used before.
+- Bars and particles share one canvas and one loop (`visualizer.js`). If a device cannot keep up, the canvas resolution goes down in steps.
+- The audible sound is held back by up to 0.1 s (`SYNC_SECONDS`), because the bars need that time to react. Raise it if the bars trail the beat, lower it if they are early.
 - Tests: `node --test test/spacebar.test.js`

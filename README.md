@@ -2,7 +2,7 @@
 An HTML/JS-based audio visualizer
 
 This visualizer is intended to resemble the one in the official Monstercat videos.
-The project [audioMotion-analyzer](https://github.com/hvianna/audioMotion-analyzer) is used for this.
+It draws on a single canvas and uses the browser's Web Audio API.
 
 This fork expands on [kaischallenberg's Monstercat Visualizer](https://github.com/kaischallenberg/monstercatVisualizer) to make it run in a docker server and allow for uploading of files directly without having to do any manual editing of code.
 

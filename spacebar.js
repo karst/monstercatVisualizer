@@ -156,7 +156,13 @@
             return levels;
         }
 
-        return { analyse, fftSize, winLen };
+        // Kick level (0-1) that drives the particle speed: the louder of 33 and 38 Hz, on a scale from -90 to -23 dB
+        const kickBins = [33, 38].map((hz) => Math.round(hz * fftSize / sampleRate));
+        const kickMin = Math.pow(10, -90 / 20);
+        const kickMax = Math.pow(10, -23 / 20);
+        const kick = () => clamp((Math.max(...kickBins.map((i) => mag[i])) - kickMin) / (kickMax - kickMin), 0, 1);
+
+        return { analyse, kick, fftSize, winLen };
     }
 
     /** Part 2: the plugin. Call step() once per 1/60 s; it returns the 32 point levels (0-1, before the Ceiling). */
@@ -311,24 +317,26 @@
         const older = new Float64Array(POINTS);
         const newer = new Float64Array(POINTS);
         const shown = new Float64Array(POINTS);
-        const stepSamples = sampleRate / STEP_RATE;
         let debt = 0; // seconds of audio not yet turned into a step
+        let kickLevel = 0;
 
         // samples: the most recent audio, newest last. dt: seconds since the previous call.
-        function update(samples, dt) {
+        // age: how many seconds before the newest sample "now" is.
+        function update(samples, dt, age = 0) {
             debt = Math.min(debt + dt, 0.25);
             while (debt >= 1 / STEP_RATE) {
                 debt -= 1 / STEP_RATE;
-                const end = Math.max(adapter.winLen, samples.length - Math.round(debt * STEP_RATE * stepSamples));
+                const end = Math.max(adapter.winLen, samples.length - Math.round((debt + age) * sampleRate));
                 older.set(newer);
                 newer.set(plugin.step(adapter.analyse(samples, Math.min(end, samples.length))));
+                kickLevel = kickLevel * 0.7 + adapter.kick() * 0.3;
             }
             const f = debt * STEP_RATE;
             for (let x = 0; x < POINTS; x++) shown[x] = older[x] * (1 - f) + newer[x] * f;
             return shown;
         }
 
-        return { update, fftSize: adapter.fftSize };
+        return { update, kick: () => kickLevel, fftSize: adapter.fftSize };
     }
 
     // Bar length in px for a level: the plugin's Ceiling, floor thickness and height scale at 25 px per bar

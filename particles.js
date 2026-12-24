@@ -1,25 +1,32 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025 Kai Schallenberg
 
-const canvas = document.getElementById('particleCanvas');
-const ctx = canvas.getContext('2d');
+// Particles, lines and clouds. visualizer.js calls updateField(), updateBackdrop() and drawField() once per frame.
 
-// Fixed drawing size; CSS scales it to the page
+// Drawing units of the particle field; the engine scales them to the canvas
 const FIELD_WIDTH = 1536;
 const FIELD_HEIGHT = 864;
 
 // Clouds are soft blurs, so they are drawn on a small canvas and scaled up.
 // 1% opacity is too faint for 8-bit colour, so they are drawn at 4% and the whole layer at 25%.
-const CLOUD_SCALE = 1 / 4;
+const CLOUD_SCALE = 1 / 8;
 const CLOUD_OPACITY = 0.04;
 const CLOUD_LAYER_OPACITY = 0.25;
-const CLOUD_SPRITE_RADIUS = 64;
+const CLOUD_SPRITE_RADIUS = 32;
 const cloudCanvas = document.createElement('canvas');
+cloudCanvas.width = FIELD_WIDTH * CLOUD_SCALE;
+cloudCanvas.height = FIELD_HEIGHT * CLOUD_SCALE;
 const cloudCtx = cloudCanvas.getContext('2d');
 const cloudSprites = new Map();
 
-// Longest time one frame may simulate, so returning to a background tab does not spawn a burst
-const MAX_DELTA = 100;
+// One pre-drawn dot, much cheaper than a circle path per particle
+const DOT_RADIUS = 3;
+const dotSprite = document.createElement('canvas');
+dotSprite.width = dotSprite.height = DOT_RADIUS * 2;
+const dotCtx = dotSprite.getContext('2d');
+dotCtx.fillStyle = '#FFFFFF';
+dotCtx.arc(DOT_RADIUS, DOT_RADIUS, DOT_RADIUS, 0, Math.PI * 2);
+dotCtx.fill();
 
 let particles = [];
 let lines = [];
@@ -27,7 +34,6 @@ let clouds = [];
 
 let particleColor = '#FFFFFF';
 let animationSpeed = 3;
-let lastTimestamp = 0;
 
 const baseParticleSpawnInterval = 100;
 const baseLineSpawnInterval = 1500;
@@ -36,16 +42,6 @@ const baseCloudSpawnInterval = 400;
 let particleSpawnTimeAccumulator = 0;
 let lineSpawnTimeAccumulator = 0;
 let cloudSpawnTimeAccumulator = 0;
-
-window.addEventListener('load', () => {
-    if (!settings.particles) return;
-    canvas.width = FIELD_WIDTH;
-    canvas.height = FIELD_HEIGHT;
-    cloudCanvas.width = FIELD_WIDTH * CLOUD_SCALE;
-    cloudCanvas.height = FIELD_HEIGHT * CLOUD_SCALE;
-    lastTimestamp = performance.now();
-    requestAnimationFrame(animate);
-});
 
 function randomBetween(min, max) {
     return Math.random() * (max - min) + min;
@@ -133,45 +129,8 @@ function advance(items, distance) {
     items.length = kept;
 }
 
-function drawParticles() {
-    ctx.fillStyle = '#FFFFFF';
-    for (const p of particles) {
-        ctx.globalAlpha = p.opacity;
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
-        ctx.fill();
-    }
-    ctx.globalAlpha = 1;
-}
-
-function drawLines() {
-    ctx.lineWidth = 2;
-    for (const line of lines) {
-        ctx.strokeStyle = line.color;
-        ctx.beginPath();
-        ctx.moveTo(line.x, line.y);
-        ctx.lineTo(line.x + line.dx, line.y + line.dy);
-        ctx.stroke();
-    }
-}
-
-function drawClouds() {
-    cloudCtx.clearRect(0, 0, cloudCanvas.width, cloudCanvas.height);
-    cloudCtx.globalAlpha = CLOUD_OPACITY;
-    cloudCtx.globalCompositeOperation = 'lighter';
-    for (const c of clouds) {
-        const size = c.radius * 2 * CLOUD_SCALE;
-        cloudCtx.drawImage(c.sprite, (c.x - c.radius) * CLOUD_SCALE, (c.y - c.radius) * CLOUD_SCALE, size, size);
-    }
-    ctx.globalAlpha = CLOUD_LAYER_OPACITY;
-    ctx.drawImage(cloudCanvas, 0, 0, FIELD_WIDTH, FIELD_HEIGHT);
-    ctx.globalAlpha = 1;
-}
-
-function animate(timestamp) {
-    const deltaTime = Math.min(Math.max(0, timestamp - lastTimestamp), MAX_DELTA);
-    lastTimestamp = timestamp;
-
+/** Moves the field on by deltaTime milliseconds. */
+function updateField(deltaTime) {
     particleSpawnTimeAccumulator = spawn(particleSpawnTimeAccumulator + deltaTime, baseParticleSpawnInterval, generateParticle);
     lineSpawnTimeAccumulator = spawn(lineSpawnTimeAccumulator + deltaTime, baseLineSpawnInterval, generateLine);
     cloudSpawnTimeAccumulator = spawn(cloudSpawnTimeAccumulator + deltaTime, baseCloudSpawnInterval, generateCloud);
@@ -180,10 +139,69 @@ function animate(timestamp) {
     advance(particles, distance);
     advance(lines, distance);
     advance(clouds, distance);
+}
 
-    ctx.clearRect(0, 0, FIELD_WIDTH, FIELD_HEIGHT);
-    drawParticles();
-    drawLines();
-    drawClouds();
-    requestAnimationFrame(animate);
+function drawCloudCanvas() {
+    cloudCtx.globalCompositeOperation = 'source-over';
+    cloudCtx.clearRect(0, 0, cloudCanvas.width, cloudCanvas.height);
+    cloudCtx.globalCompositeOperation = 'lighter';
+    cloudCtx.globalAlpha = CLOUD_OPACITY;
+    for (const c of clouds) {
+        const size = c.radius * 2 * CLOUD_SCALE;
+        cloudCtx.drawImage(c.sprite, (c.x - c.radius) * CLOUD_SCALE, (c.y - c.radius) * CLOUD_SCALE, size, size);
+    }
+}
+
+// The finished backdrop (base colour plus clouds) at full size. Scaling the clouds up is by far the most
+// expensive step, and they move slowly, so only one strip of the backdrop is refreshed per frame.
+const BACKDROP_STRIPS = 4;
+const backdrop = document.createElement('canvas');
+let backdropStrip = 0;
+
+/** Returns the backdrop at the given size. baseColor null keeps it transparent. */
+function updateBackdrop(width, height, baseColor) {
+    const resized = backdrop.width !== width || backdrop.height !== height;
+    if (resized) {
+        backdrop.width = width;
+        backdrop.height = height;
+        backdropStrip = 0;
+    }
+    const ctx = backdrop.getContext('2d');
+    for (let n = resized ? BACKDROP_STRIPS : 1; n > 0; n--) {
+        if (backdropStrip === 0) drawCloudCanvas();
+        const y = Math.round(height * backdropStrip / BACKDROP_STRIPS);
+        const end = Math.round(height * (backdropStrip + 1) / BACKDROP_STRIPS);
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(0, y, width, end - y);
+        ctx.clip();
+        ctx.clearRect(0, y, width, end - y);
+        if (baseColor) {
+            ctx.fillStyle = baseColor;
+            ctx.fillRect(0, y, width, end - y);
+        }
+        ctx.globalAlpha = CLOUD_LAYER_OPACITY;
+        ctx.drawImage(cloudCanvas, 0, 0, width, height);
+        ctx.restore();
+        backdropStrip = (backdropStrip + 1) % BACKDROP_STRIPS;
+    }
+    return backdrop;
+}
+
+/** Draws the dots and lines; the context must be scaled so that FIELD_WIDTH x FIELD_HEIGHT covers the canvas. */
+function drawField(ctx) {
+    for (const p of particles) {
+        ctx.globalAlpha = p.opacity;
+        ctx.drawImage(dotSprite, p.x - p.radius, p.y - p.radius, p.radius * 2, p.radius * 2);
+    }
+    ctx.globalAlpha = 1;
+
+    ctx.lineWidth = 2;
+    for (const line of lines) {
+        ctx.strokeStyle = line.color;
+        ctx.beginPath();
+        ctx.moveTo(line.x, line.y);
+        ctx.lineTo(line.x + line.dx, line.y + line.dy);
+        ctx.stroke();
+    }
 }
