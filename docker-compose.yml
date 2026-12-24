@@ -18,6 +18,7 @@ services:
       - PORT=3001
       - VISUALIZER_DIR=/srv/data
       - UPLOAD_PASSWORD=${UPLOAD_PASSWORD:?Put UPLOAD_PASSWORD in the .env file, see .env.example}
+      - GOOGLE_API_KEY=${GOOGLE_API_KEY:-}
     volumes:
       - ./:/srv/data
     network_mode: "service:visualizer"

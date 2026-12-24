@@ -37,6 +37,10 @@ async function play() {
 
     changeColor(song.Genre)
 
+    const credit = document.getElementById("coverCredit")
+    credit.hidden = !song.CoverLink
+    credit.href = song.CoverLink || ""
+
     await sleep(1000)
 
     document.getElementById("artistTest").innerText = song.Artist
@@ -112,6 +116,9 @@ async function typeIn(element, text, duration, isAdditional) {
 async function switchCover(url) {
     let cover = document.getElementById("cover");
     let coverNew = document.getElementById("coverNew");
+    coverNew.onerror = () => {
+        if (!coverNew.src.endsWith("/cover/mcat.png")) coverNew.src = "./cover/mcat.png";
+    };
     coverNew.src = url;
 
     // if new cover is loaded

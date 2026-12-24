@@ -63,11 +63,26 @@ window.player = player;
 // slider makes up for that by hand. Here every song is measured once and its analysis level is evened out.
 const REFERENCE_LEVEL = -5.3; // dB, the loud parts of the calibration song
 const LEVEL_BLOCK = 0.4; // seconds
+const MEASURE_BYTES = 24 * 1024 * 1024; // enough for the loud parts, without fetching a huge file twice
 const MAX_BOOST = 12;
 const MAX_CUT = 3;
 
 let songGain = 0;
 let shownGain = 0;
+
+async function readStart(response) {
+    const reader = response.body.getReader();
+    const chunks = [];
+    let size = 0;
+    while (size < MEASURE_BYTES) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        chunks.push(value);
+        size += value.length;
+    }
+    reader.cancel().catch(() => {});
+    return new Blob(chunks).arrayBuffer();
+}
 
 /** Loudness of the loud parts of a song: the 95th percentile of its 0.4 s blocks, in dB. */
 async function measureLevel(url) {
@@ -79,7 +94,7 @@ async function measureLevel(url) {
 
     const response = await fetch(url);
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
-    const audio = await new OfflineAudioContext(1, 1, 22050).decodeAudioData(await response.arrayBuffer());
+    const audio = await new OfflineAudioContext(1, 1, 22050).decodeAudioData(await readStart(response));
     const left = audio.getChannelData(0);
     const right = audio.getChannelData(audio.numberOfChannels - 1);
     const size = Math.round(LEVEL_BLOCK * audio.sampleRate);

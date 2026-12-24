@@ -14,6 +14,7 @@
     <script defer src="./spacebar.js"></script>
     <script defer src="./visualizer.js"></script>
     <script defer src="./audio.js"></script>
+    <script defer src="./links.js"></script>
 </head>
 
 <body style="overflow: hidden; background: #222; color: #ccc; margin: 0 auto;">
@@ -46,9 +47,9 @@
         <audio id="audio" src="" autoplay crossorigin="anonymous" style="display: none;"></audio>
 
         <img id="cover" src="./cover/mcat.png" alt="Cover art"
-            style="position: absolute; top: 593px; left: 176px; width: 191px; height: 191px; box-shadow: 2px 2px 10px black; transition: scale 0.2s cubic-bezier(.43,.19,.76,.62), transform 0.3s cubic-bezier(.43,.19,.76,.62); z-index: 10;" />
+            style="position: absolute; top: 593px; left: 176px; width: 191px; height: 191px; object-fit: cover; box-shadow: 2px 2px 10px black; transition: scale 0.2s cubic-bezier(.43,.19,.76,.62), transform 0.3s cubic-bezier(.43,.19,.76,.62); z-index: 10;" />
         <img id="coverNew" src="" alt="Next cover art"
-            style="position: absolute; top: 593px; left: 176px; width: 191px; height: 191px; box-shadow: 2px 2px 10px black; transition: scale 0.2s cubic-bezier(.24,.45,.63,.9), transform 0.3s cubic-bezier(.24,.45,.63,.9); transform: rotateY(270deg); opacity: 0; z-index: 10;" />
+            style="position: absolute; top: 593px; left: 176px; width: 191px; height: 191px; object-fit: cover; box-shadow: 2px 2px 10px black; transition: scale 0.2s cubic-bezier(.24,.45,.63,.9), transform 0.3s cubic-bezier(.24,.45,.63,.9); transform: rotateY(270deg); opacity: 0; z-index: 10;" />
 
         <div id="trackOverlay"
             style="position: absolute; top: 32px; right: 32px; z-index: 30; display: flex; flex-direction: column; gap: 10px; min-width: 480px; max-width: 560px; padding: 14px 16px; background: rgba(12, 12, 12, 0.82); border: 1px solid rgba(255, 255, 255, 0.22); border-radius: 10px; backdrop-filter: blur(8px); font-family: 'Montserrat', sans-serif; font-weight: 400; color: #fff; opacity: 1; transition: opacity 0.35s ease, visibility 0.35s; pointer-events: auto;">
@@ -77,6 +78,28 @@
                 </select>
             </div>
 
+            <div id="linkPanel" class="link-panel" hidden>
+                <div class="link-row">
+                    <input id="linkUrl" type="url" placeholder="Paste a Google Drive, Dropbox or direct link" aria-label="Link to a song" autocomplete="off" />
+                    <button id="linkLoadBtn" type="button">Load</button>
+                </div>
+                <div id="linkDetails" class="link-details" hidden>
+                    <img id="linkCover" alt="Cover art" src="./cover/mcat.png" />
+                    <div class="link-fields">
+                        <input id="linkArtist" type="text" placeholder="Artist" aria-label="Artist" maxlength="200" />
+                        <input id="linkTitle" type="text" placeholder="Title" aria-label="Title" maxlength="200" />
+                        <input id="linkAdditional" type="text" placeholder="Additional (e.g. VIP, Remix)" aria-label="Additional" maxlength="200" />
+                        <select id="linkGenre" aria-label="Genre"></select>
+                    </div>
+                </div>
+                <div id="linkActions" class="link-row" hidden>
+                    <button id="linkPlayBtn" type="button">Play</button>
+                    <input id="linkPassword" type="password" placeholder="Upload password" aria-label="Upload password" autocomplete="current-password" />
+                    <button id="linkShareBtn" type="button" title="Adds the song to the list for everyone">Add for everyone</button>
+                </div>
+                <div id="linkStatus" class="link-status" role="status"></div>
+            </div>
+
             <div style="display: flex; align-items: center; width: 100%;">
                 <input id="timelineScrubber" type="range" min="0" max="100" step="0.1" value="0" aria-label="Timeline scrubber"
                     style="width: 100%; cursor: pointer; accent-color: #ffffff;" />
@@ -99,8 +122,12 @@
                 </span>
             </div>
 
-            <div style="display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; padding-top: 2px; font-size: 13px; font-family: 'Montserrat', sans-serif; font-weight: 400; color: rgba(221, 221, 221, 0.72);">
+            <div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; width: 100%; padding-top: 2px; font-size: 13px; font-family: 'Montserrat', sans-serif; font-weight: 400; color: rgba(221, 221, 221, 0.72);">
                 <div style="display: flex; align-items: center; gap: 8px;">
+                    <button id="openLinkBtn" type="button" aria-expanded="false" aria-controls="linkPanel"
+                        style="padding: 5px 10px; font-size: 13px; font-family: 'Montserrat', sans-serif; font-weight: 400; color: #fff; background: rgba(28, 28, 28, 0.95); border: 1px solid rgba(255, 255, 255, 0.25); border-radius: 6px; cursor: pointer;">
+                        Play from link
+                    </button>
                     <button id="openUploadBtn" type="button"
                         style="padding: 5px 10px; font-size: 13px; font-family: 'Montserrat', sans-serif; font-weight: 400; color: #fff; background: rgba(28, 28, 28, 0.95); border: 1px solid rgba(255, 255, 255, 0.25); border-radius: 6px; cursor: pointer;">
                         Upload Track
@@ -110,7 +137,8 @@
                         Edit / Delete
                     </button>
                 </div>
-                <div>
+                <div style="white-space: nowrap;">
+                    <a id="coverCredit" target="_blank" rel="noopener noreferrer" hidden style="color: #fff; margin-right: 8px;">Cover: iTunes</a>
                     <span>Based on&nbsp;</span>
                     <a href="https://github.com/kaischallenberg/monstercatVisualizer" target="_blank" rel="noopener noreferrer"
                         style="color: #fff; text-decoration: underline;">kaischallenberg</a>
@@ -281,18 +309,19 @@
                     return;
                 }
 
-                userPaused = false;
-                song = songList[index];
                 if (selectEl) selectEl.value = String(index);
-
-                if (typeof play === "function") {
-                    await play();
-                }
-                if (typeof switchCover === "function") {
-                    switchCover(`${song.Cover ? song.Cover : "./cover/mcat.png"}`);
-                }
-                unlockAndPlayAudio(true);
+                await playSong(songList[index]);
             }
+
+            async function playSong(next) {
+                userPaused = false;
+                song = next;
+                const started = play();
+                unlockAndPlayAudio(true); // straight away, while the browser still counts this as a click
+                await started;
+                switchCover(song.Cover || "./cover/mcat.png");
+            }
+            window.playSong = playSong;
 
             function setCursorHidden(hidden) {
                 document.documentElement.style.cursor = hidden ? "none" : "default";
@@ -427,6 +456,7 @@
                     option.textContent = `${item.Artist ? item.Artist + " - " : ""}${item.Title}`;
                     selectEl.appendChild(option);
                 });
+                document.dispatchEvent(new Event("tracklist")); // links.js adds your own links
             }
 
             if (selectEl && typeof songList !== "undefined") {
@@ -502,6 +532,7 @@
                     return;
                 }
 
+                if (isFormControl && tag !== "BUTTON") return; // typing or moving through a field
                 unlockAndPlayAudio(false);
                 if (e.code === "ArrowRight") {
                     triggerNext();

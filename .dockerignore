@@ -2,6 +2,7 @@
 *
 !nginx.conf
 !upload-server.js
+!sources.js
 !index.html
 !upload.html
 !edit.html
@@ -10,5 +11,6 @@
 !spacebar.js
 !particles.js
 !audio.js
+!links.js
 !bg
 !fonts

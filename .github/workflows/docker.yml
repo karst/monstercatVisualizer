@@ -22,8 +22,8 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
-      - name: Test the bar maths
-        run: node --test test/spacebar.test.js
+      - name: Run the tests
+        run: node --test test/*.test.js
 
       - uses: docker/setup-qemu-action@v3
       - uses: docker/setup-buildx-action@v3
@@ -43,15 +43,16 @@ jobs:
           docker compose up -d --pull never
           sleep 5
           status() { curl -s -o /dev/null -w '%{http_code}' "http://localhost:8080$1"; }
-          for path in / /visualizer.js /spacebar.js /settings.js /cover/mcat.png /upload.html /api/tracks; do
+          for path in / /visualizer.js /spacebar.js /settings.js /cover/mcat.png /upload.html /links.js /api/tracks; do
             code=$(status "$path"); echo "$code $path"; [ "$code" = 200 ]
           done
-          for path in /.env /docker-compose.yml /.git/HEAD /upload-server.js /nginx.conf; do
+          for path in /.env /docker-compose.yml /.git/HEAD /upload-server.js /sources.js /nginx.conf; do
             code=$(status "$path"); echo "$code $path"; [ "$code" = 404 ]
           done
           head -c 50000 /dev/zero > song.wav
           curl -sf -F password=ci-only -F artist=Test -F title=Song -F songFile=@song.wav http://localhost:8080/api/upload
           [ "$(status /audio/test-song.wav)" = 200 ]
+          [ "$(status '/api/stream?src=https://example.com/song.mp3')" = 400 ]
 
       - name: Show logs on failure
         if: failure()

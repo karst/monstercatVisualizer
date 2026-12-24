@@ -39,3 +39,77 @@
     text-transform: uppercase;
     color: #ffffff;
 }
+
+.link-panel {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    width: 100%;
+    font: 400 15px 'Montserrat', sans-serif;
+}
+
+.link-panel [hidden],
+.link-panel[hidden] {
+    display: none;
+}
+
+.link-row {
+    display: flex;
+    gap: 8px;
+}
+
+.link-details {
+    display: flex;
+    gap: 12px;
+}
+
+.link-details img {
+    width: 168px;
+    height: 168px;
+    object-fit: cover;
+    border-radius: 6px;
+}
+
+.link-fields {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+}
+
+.link-panel input,
+.link-panel select,
+.link-panel button {
+    min-width: 0;
+    padding: 8px 10px;
+    font: inherit;
+    color: #fff;
+    background: rgba(28, 28, 28, 0.95);
+    border: 1px solid rgba(255, 255, 255, 0.25);
+    border-radius: 6px;
+}
+
+.link-row input {
+    flex: 1;
+}
+
+.link-panel button {
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+.link-panel button:disabled {
+    opacity: 0.5;
+    cursor: default;
+}
+
+.link-status {
+    min-height: 1.2em;
+    font-size: 13px;
+    color: #ddd;
+}
+
+.link-status.error {
+    color: #ff9c9c;
+}

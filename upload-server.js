@@ -2,10 +2,13 @@ const http = require("http");
 const fs = require("fs");
 const path = require("path");
 const vm = require("vm");
+const { createSources, resolveLink } = require("./sources");
 
 const PORT = Number(process.env.PORT || 3001);
 const VISUALIZER_DIR = process.env.VISUALIZER_DIR || "/app";
 const UPLOAD_PASSWORD = process.env.UPLOAD_PASSWORD || "";
+const GOOGLE_API_KEY = process.env.GOOGLE_API_KEY || "";
+const sources = createSources({ apiKey: GOOGLE_API_KEY });
 
 const AUDIO_DIR = path.join(VISUALIZER_DIR, "audio");
 const COVER_DIR = path.join(VISUALIZER_DIR, "cover");
@@ -199,7 +202,8 @@ function formatSongBlock(entry) {
         `        Additional: ${additionalLiteral},`,
         `        Audio: ${JSON.stringify(entry.Audio)},`,
         `        Cover: ${JSON.stringify(entry.Cover)},`,
-        `        Genre: ${JSON.stringify(entry.Genre)}`,
+        `        Genre: ${JSON.stringify(entry.Genre)}${entry.CoverLink ? "," : ""}`,
+        ...(entry.CoverLink ? [`        CoverLink: ${JSON.stringify(entry.CoverLink)}`] : []),
         "    },"
     ].join("\n");
 }
@@ -230,8 +234,102 @@ function sendJson(res, statusCode, payload) {
     res.end(JSON.stringify(payload));
 }
 
+// Adds a song from a link to the shared list. Only the link is saved, not the song.
+function addLink(body) {
+    const text = (name) => String(body[name] || "").trim().slice(0, 300);
+    const src = String(body.src || "").trim();
+    const artist = text("artist");
+    const title = text("title");
+    if (!artist || !title) throw Object.assign(new Error("Artist and Title are required"), { status: 400 });
+    const relayed = resolveLink(src) !== null;
+    if (src.length > 2000 || (!relayed && !/^https:\/\/[^\s"'<>]+$/.test(src))) {
+        throw Object.assign(new Error("This is not a valid link"), { status: 400 });
+    }
+
+    let cover = "./cover/mcat.png";
+    const wanted = String(body.cover || "");
+    const embedded = /^data:image\/(jpeg|png);base64,([A-Za-z0-9+/=]+)$/.exec(wanted);
+    if (embedded) {
+        const name = `${sanitizeSlug(artist)}-${sanitizeSlug(title)}-${Date.now()}.${embedded[1] === "png" ? "png" : "jpg"}`;
+        fs.writeFileSync(path.join(COVER_DIR, name), Buffer.from(embedded[2], "base64"));
+        cover = `./cover/${name}`;
+    } else if (/^https:\/\/([\w-]+\.)*(coverartarchive\.org|archive\.org|mzstatic\.com)\/[^\s"'<>]+$/.test(wanted)) {
+        cover = wanted;
+    }
+
+    const entry = {
+        Artist: artist,
+        Title: title,
+        Additional: text("additional") || false,
+        Audio: relayed ? `./api/stream?src=${encodeURIComponent(src)}` : src,
+        Cover: cover,
+        Genre: text("genre") || "Default",
+        CoverLink: /^https:\/\/(music|itunes)\.apple\.com\/[^\s"'<>]+$/.test(String(body.coverLink || "")) ? body.coverLink : undefined
+    };
+    appendSongToSettingsJs(entry);
+    return entry;
+}
+
+function readJson(req, limit) {
+    return new Promise((resolve, reject) => {
+        const chunks = [];
+        let size = 0;
+        req.on("data", (chunk) => {
+            size += chunk.length;
+            if (size > limit) {
+                reject(Object.assign(new Error("Too much data"), { status: 413 }));
+                req.destroy();
+                return;
+            }
+            chunks.push(chunk);
+        });
+        req.on("end", () => {
+            try {
+                resolve(JSON.parse(Buffer.concat(chunks).toString("utf8")) || {});
+            } catch (_) {
+                reject(Object.assign(new Error("Invalid data"), { status: 400 }));
+            }
+        });
+        req.on("error", reject);
+    });
+}
+
+// Songs from links. Returns false when the request is for something else.
+async function handleLinks(req, res, url) {
+    if (req.method === "GET" && url.pathname === "/api/stream") {
+        await sources.stream(req, res, url.searchParams.get("src"));
+    } else if (req.method === "GET" && url.pathname === "/api/details") {
+        sendJson(res, 200, await sources.details(url.searchParams.get("src")));
+    } else if (req.method === "GET" && url.pathname === "/api/lookup") {
+        sendJson(res, 200, await sources.lookup(url.searchParams.get("artist"), url.searchParams.get("title")));
+    } else if (req.method === "POST" && url.pathname === "/api/link") {
+        const body = await readJson(req, 4 * 1024 * 1024);
+        if (!UPLOAD_PASSWORD || body.password !== UPLOAD_PASSWORD) {
+            sendJson(res, 401, { error: "Invalid password" });
+        } else {
+            sendJson(res, 200, { track: addLink(body) });
+        }
+    } else {
+        return false;
+    }
+    return true;
+}
+
+const LINK_PATHS = ["/api/stream", "/api/details", "/api/lookup", "/api/link"];
+
 const server = http.createServer((req, res) => {
     const reqUrl = new URL(req.url, `http://${req.headers.host || "localhost"}`);
+
+    if (LINK_PATHS.includes(reqUrl.pathname)) {
+        handleLinks(req, res, reqUrl).then((handled) => {
+            if (!handled) sendJson(res, 405, { error: "Not allowed" });
+        }).catch((err) => {
+            if (res.headersSent || res.destroyed) return res.destroy();
+            if (!err.status) console.error(err);
+            sendJson(res, err.status || 502, { error: err.status ? err.message : "Could not reach the other site." });
+        });
+        return;
+    }
 
     if (req.method === "GET" && reqUrl.pathname === "/api/tracks") {
         try {
@@ -344,7 +442,8 @@ const server = http.createServer((req, res) => {
                     Additional: additionalRaw ? additionalRaw : false,
                     Audio: currentTrack.Audio,
                     Cover: coverRelPath,
-                    Genre: genre
+                    Genre: genre,
+                    CoverLink: coverRelPath === currentTrack.Cover ? currentTrack.CoverLink : undefined
                 };
 
                 const nextSongs = [];
