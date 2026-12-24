@@ -225,6 +225,7 @@ function changeColor(genre, custom) {
         barTo = parseColor(color);
         barFade = 0;
     }
+    document.dispatchEvent(new Event("songcolour")); // the menu shows the genre
 }
 
 // ---- Stage and loop ----

@@ -4,6 +4,7 @@
 !upload-server.js
 !sources.js
 !auth.js
+!genres.js
 !index.html
 !upload.html
 !edit.html
@@ -15,5 +16,6 @@
 !links.js
 !genre-picker.js
 !admin.js
+!genre-vote.js
 !bg
 !fonts

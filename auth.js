@@ -23,13 +23,20 @@ function loadKey(file) {
     return key;
 }
 
+const isPrivate = (ip) => /^(10\.|127\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[01])\.|::1$|f[cd]|fe80)/i.test(ip);
+
+/** The address of a visitor. Proxies add theirs at the end, so the last public one is the most reliable. */
+function visitorOf(req) {
+    const list = String(req.headers["x-forwarded-for"] || "").split(",").map((ip) => ip.trim().replace(/^::ffff:/i, "")).filter(Boolean);
+    const ip = String(req.headers["cf-connecting-ip"] || "").trim() || list.filter((item) => !isPrivate(item)).pop() || list[0] || "";
+    return ip.includes(":") ? ip.split(":").slice(0, 4).join(":") : ip; // one home has many IPv6 addresses
+}
+
 function createAuth({ password, key, now = Date.now }) {
     const hash = (text) => crypto.createHash("sha256").update(String(text)).digest();
     // The password is part of the signature: a new password ends all logins
     const sign = (text) => crypto.createHmac("sha256", key).update(`${hash(password).toString("hex")}.${text}`).digest("hex");
     let wrong = []; // { visitor, time }
-
-    const visitorOf = (req) => String(req.headers["x-forwarded-for"] || "").split(",")[0].trim();
 
     function isAdmin(req) {
         if (!password) return false;
@@ -69,4 +76,4 @@ function createAuth({ password, key, now = Date.now }) {
     return { isAdmin, checkPassword, check, loginCookie, logoutCookie };
 }
 
-module.exports = { createAuth, loadKey };
+module.exports = { createAuth, loadKey, visitorOf };

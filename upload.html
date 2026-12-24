@@ -89,8 +89,20 @@
         const submitBtn = document.getElementById("submitBtn");
 
         admin.replacesPassword(document.getElementById("password"));
-        const genrePicker = createGenrePicker(genreSelect);
+        let genreChosen = false;
+        const genrePicker = createGenrePicker(genreSelect, () => { genreChosen = true; });
         genrePicker.fill((typeof settings !== "undefined" && settings.genreColors) || { Default: "#FFFFFF" });
+
+        // Suggests a genre from earlier votes or other songs of this artist
+        for (const id of ["artist", "title", "additional"]) {
+            document.getElementById(id).addEventListener("change", async () => {
+                const value = (name) => document.getElementById(name).value.trim();
+                if (genreChosen || !value("artist") || !value("title")) return;
+                const query = new URLSearchParams({ artist: value("artist"), title: value("title"), additional: value("additional") });
+                const data = await fetch(`./api/genre?${query}`).then((res) => res.json()).catch(() => ({}));
+                if (!genreChosen && data.guess) genrePicker.set(data.guess.genre || "Default");
+            });
+        }
 
         form.addEventListener("submit", async (e) => {
             e.preventDefault();
@@ -117,6 +129,7 @@
                 statusEl.textContent = data.message || "Track added! The visualizer picks it up within a few seconds.";
                 form.reset();
                 genrePicker.set("Default");
+                genreChosen = false;
             } catch (err) {
                 admin.refresh(); // shows the password field when the login has ended
                 statusEl.style.color = "#FF7B7B";

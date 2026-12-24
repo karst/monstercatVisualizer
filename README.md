@@ -14,6 +14,8 @@ The bars use the calibration of the SpaceBar plugin from [FLMonsterStars](https:
 - **Play from link**: plays a Google Drive, Dropbox or direct link. The song is not stored on the server. Links are remembered in your own browser, or added for everyone by an admin. Share the file as "Anyone with the link".
 - **Edit** next to the track list appears while one of your own links plays. It changes or removes the song in your browser.
 - Artist, title and cover come from the file. A missing cover is looked up on MusicBrainz / Cover Art Archive and iTunes. You can also paste a link to your own cover; it is cropped to a square.
+- **Genre** in the menu changes the genre of the song that is playing. You see the colour right away, and it counts as a vote. Three matching votes change it for everyone. A choice by the admin is final, until the admin presses *Allow votes*.
+- New songs get a genre from earlier votes for that song, then from other songs of the artist, then from the web. Votes are kept in `genre-votes.json`, without addresses of visitors.
 - Every genre has its own colour. Choose *Custom colour* in the genre list to give a song its own, as a code like `#FF8800`.
 
 # Install

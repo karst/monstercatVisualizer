@@ -12,6 +12,7 @@
     const picker = createGenrePicker(el("linkGenre"), genreChanged);
     let genreChosen = false; // chosen by the visitor, so the search leaves it alone
 
+    let genreByHand = false; // counts as a vote once the song is played or saved
     let current = null; // { src, audio, cover, coverLink, coverFixed } of the loaded link
     let lookups = 0;
     let lookupTimer = null;
@@ -328,6 +329,7 @@
         fields.additional.value = (known && known.Additional) || "";
         picker.set((known && known.Genre) || matchGenre(found.genre) || "Default", known && known.Color);
         genreChosen = Boolean(known && (known.Genre !== "Default" || known.Color));
+        genreByHand = false;
         el("linkCoverUrl").value = "";
         setCover(cover);
         if (known && known.Cover && known.Cover !== NO_COVER) {
@@ -346,9 +348,26 @@
     // Shows a new genre or colour right away when this song is playing
     function genreChanged() {
         genreChosen = true;
+        genreByHand = true;
         if (!current || !picker.valid || !song || fileKey(song.Audio) !== fileKey(current.audio)) return;
         updatePlaying(song, { Genre: picker.genre, Color: picker.colour || undefined });
     }
+
+    function sendVote(entry) {
+        if (genreByHand && !entry.Color && entry.Artist) window.genreIndex.vote(entry, entry.Genre);
+        genreByHand = false;
+    }
+
+    // For the genre list in the menu (genre-vote.js)
+    window.ownLinks = {
+        has: (audio) => Boolean(savedLink(audio)),
+        setGenre(genre) {
+            updatePlaying(song, { Genre: genre, Color: undefined });
+            if (!current || !isPlaying(current.audio)) return;
+            picker.set(genre);
+            genreChosen = true;
+        }
+    };
 
     // Finds the closest genre of this website for a genre name from elsewhere
     function matchGenre(name) {
@@ -382,12 +401,20 @@
         const target = current;
         if (!target || !artist || !title) return;
         const wantsGenre = () => !genreChosen && picker.genre === "Default";
-        if (target.coverFixed && !wantsGenre()) return; // nothing left to look for
+        if (target.coverFixed && genreChosen) return; // nothing left to look for
         const id = ++lookups;
         hint();
         try {
-            const found = await searchWeb(artist, title);
+            // First what visitors of this site know: this song, then its artist. The web comes last.
+            const guess = await window.genreIndex.guess(artist, title, fields.additional.value.trim()).catch(() => null);
             if (id !== lookups || target !== current) return; // the details have changed since
+            if (guess && guess.genre in settings.genreColors && !genreChosen && (guess.from === "song" || wantsGenre())) {
+                picker.set(guess.genre);
+                if (isPlaying(target.audio) && savedLink(target.audio)) updatePlaying(song, { Genre: guess.genre });
+            }
+            if (target.coverFixed && !wantsGenre()) return;
+            const found = await searchWeb(artist, title);
+            if (id !== lookups || target !== current) return;
             const newCover = found.cover && !target.coverFixed; // a cover from the file or from you always wins
             if (!target.coverFixed) setCover(found.cover, found.link);
             const genre = matchGenre(found.genre);
@@ -444,6 +471,7 @@
         if (!entry) return;
         window.playSong(entry);
         remember(entry);
+        sendVote(entry);
         if (coverTimer) ownCover();
         if (lookupTimer) lookup(); // the details were only just typed: search right away
         status("Playing. You can find it again under My links.");
@@ -463,6 +491,7 @@
         if (coverTimer) ownCover();
         if (lookupTimer) lookup();
         askRemove(false);
+        sendVote(entry);
         status("Saved in this browser.");
         document.activeElement.blur();
     });
@@ -502,6 +531,7 @@
                     additional: entry.Additional || "", genre: entry.Genre, color: entry.Color, cover: current.cover, coverLink: current.coverLink
                 })
             });
+            genreByHand = false; // the admin has decided
             const own = savedLink(entry.Audio);
             if (own) {
                 Object.assign(own, entry, { Audio: own.Audio }); // your own copy follows along

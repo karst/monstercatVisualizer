@@ -3,7 +3,9 @@ const fs = require("fs");
 const path = require("path");
 const vm = require("vm");
 const { createSources, resolveLink, linkKey } = require("./sources");
-const { createAuth, loadKey } = require("./auth");
+const { createAuth, loadKey, visitorOf } = require("./auth");
+const { createGenreIndex, songKey } = require("./genres");
+const { withNewGenres } = require("./genre-picker");
 
 const PORT = Number(process.env.PORT || 3001);
 const VISUALIZER_DIR = process.env.VISUALIZER_DIR || "/app";
@@ -17,7 +19,9 @@ const SETTINGS_PATH = path.join(VISUALIZER_DIR, "settings.js");
 
 fs.mkdirSync(AUDIO_DIR, { recursive: true });
 fs.mkdirSync(COVER_DIR, { recursive: true });
-const auth = createAuth({ password: UPLOAD_PASSWORD, key: loadKey(path.join(VISUALIZER_DIR, ".admin-key")) });
+const serverKey = loadKey(path.join(VISUALIZER_DIR, ".admin-key"));
+const auth = createAuth({ password: UPLOAD_PASSWORD, key: serverKey });
+const genreIndex = createGenreIndex({ file: path.join(VISUALIZER_DIR, "genre-votes.json"), key: serverKey });
 
 function sanitizeSlug(input, fallback = "track") {
     const cleaned = String(input || "")
@@ -279,6 +283,7 @@ function addLink(body) {
         Color: parseColor(body.color),
         CoverLink: keepCover ? existing.CoverLink : /^https:\/\/(music|itunes)\.apple\.com\/[^\s"'<>]+$/.test(String(body.coverLink || "")) ? body.coverLink : undefined
     };
+    if (existing) noteAdminEdit(existing, entry);
     if (!existing) {
         appendSongToSettingsJs(entry);
         return { track: entry, updated: false };
@@ -288,6 +293,72 @@ function addLink(body) {
         .filter((item) => item === existing || linkKey(item.Audio) !== key)
         .map((item) => (item === existing ? entry : item)));
     return { track: entry, updated: true };
+}
+
+// ---- Genre index ----
+
+/** When the admin changes the genre of a song, votes no longer change it. */
+function noteAdminEdit(before, after) {
+    genreIndex.rename(before, after);
+    if ((before.Genre || "Default") !== after.Genre) genreIndex.decide(after, after.Genre);
+}
+
+/** Changes the genre of a song in the shared list. */
+function setSharedGenre(song, genre, alsoCustom) {
+    const { raw, songList } = readSettingsData();
+    const key = songKey(song);
+    let changed = false;
+    const songs = songList.filter((item) => item && !item.Info && item.Title).map((item) => {
+        if (songKey(item) !== key || (item.Color && !alsoCustom)) return item;
+        changed = true;
+        return { ...item, Genre: genre, Color: undefined };
+    });
+    if (changed) writeSongListToSettingsJs(raw, songs);
+}
+
+// GET: the guess and the votes for a song. POST: vote for a genre, or decide it as admin.
+async function handleGenre(req, res, url) {
+    const body = req.method === "POST" ? await readJson(req, 10000) : null;
+    const field = (name) => String((body ? body[name] : url.searchParams.get(name)) || "").trim().slice(0, 300);
+    const song = { Artist: field("artist"), Title: field("title"), Additional: field("additional") };
+    if (!song.Title) return sendJson(res, 400, { error: "Which song?" });
+
+    const { settings, songList } = readSettingsData();
+    const list = songList.filter((item) => item && !item.Info && item.Title);
+    const shared = list.find((item) => songKey(item) === songKey(song));
+    const guess = genreIndex.guess(song, list);
+    const visitor = visitorOf(req);
+    const state = (current) => {
+        const known = genreIndex.state(song, current, visitor);
+        return { ...known, locked: known.locked || Boolean(shared && shared.Color) };
+    };
+    const current = shared ? shared.Genre || "Default" : guess.from === "song" ? guess.genre : "Default";
+    if (req.method === "GET") return sendJson(res, 200, { guess, ...state(current) });
+    if (req.method !== "POST") return sendJson(res, 405, { error: "Not allowed" });
+
+    const from = req.headers["sec-fetch-site"];
+    if (from && from !== "same-origin") return sendJson(res, 403, { error: "Not allowed" });
+    const isAdmin = auth.isAdmin(req);
+    if (body.unlock) {
+        if (!isAdmin) return sendJson(res, 401, { error: "Log in as admin first" });
+        genreIndex.unlock(song);
+        return sendJson(res, 200, state(current));
+    }
+    const genre = field("genre");
+    if (!Object.keys(withNewGenres((settings && settings.genreColors) || {})).includes(genre)) {
+        return sendJson(res, 400, { error: "This genre does not exist" });
+    }
+    if (isAdmin && !body.vote) {
+        genreIndex.decide(song, genre);
+        setSharedGenre(song, genre, true);
+        if (shared) shared.Color = undefined;
+        return sendJson(res, 200, { ...state(genre), changed: true });
+    }
+    // A song with its own colour was made that way by the admin
+    if (shared && shared.Color) return sendJson(res, 200, state(current));
+    const won = genreIndex.vote(song, genre, shared ? current : (guess.from === "song" && guess.genre !== genre ? guess.genre : "Default"), visitor);
+    if (won) setSharedGenre(song, won, false);
+    return sendJson(res, 200, { ...state(won || current), changed: Boolean(won) });
 }
 
 function readJson(req, limit) {
@@ -344,6 +415,8 @@ async function handleLinks(req, res, url) {
         const refused = auth.check(req, body.password);
         if (refused) sendJson(res, refused.status, { error: refused.error });
         else sendJson(res, 200, addLink(body));
+    } else if (url.pathname === "/api/genre") {
+        await handleGenre(req, res, url);
     } else if (url.pathname === "/api/admin") {
         await handleAdmin(req, res);
     } else {
@@ -352,7 +425,7 @@ async function handleLinks(req, res, url) {
     return true;
 }
 
-const LINK_PATHS = ["/api/stream", "/api/details", "/api/lookup", "/api/link", "/api/admin"];
+const LINK_PATHS = ["/api/stream", "/api/details", "/api/lookup", "/api/link", "/api/admin", "/api/genre"];
 
 const server = http.createServer((req, res) => {
     const reqUrl = new URL(req.url, `http://${req.headers.host || "localhost"}`);
@@ -484,6 +557,7 @@ const server = http.createServer((req, res) => {
                     CoverLink: coverRelPath === currentTrack.Cover ? currentTrack.CoverLink : undefined
                 };
 
+                noteAdminEdit(currentTrack, updatedEntry);
                 const nextSongs = [];
                 songList.forEach((item, idx) => {
                     if (idx === 0 || !item || item.Info) return;

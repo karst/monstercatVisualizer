@@ -1,2 +1,3 @@
 .env
 .admin-key
+genre-votes.json*

@@ -17,6 +17,7 @@
     <script defer src="./audio.js"></script>
     <script defer src="./admin.js"></script>
     <script defer src="./links.js"></script>
+    <script defer src="./genre-vote.js"></script>
 </head>
 
 <body style="overflow: hidden; background: #222; color: #ccc; margin: 0 auto;">
@@ -88,6 +89,21 @@
                 <button id="editLinkBtn" type="button" hidden title="Change or remove this song from My links"
                     style="padding: 7px 14px; font-size: 16px; font-family: 'Montserrat', sans-serif; font-weight: 400; color: #fff; background: rgba(28, 28, 28, 0.95); border: 1px solid rgba(255, 255, 255, 0.25); border-radius: 6px; cursor: pointer;">
                     Edit
+                </button>
+            </div>
+
+            <div style="display: flex; align-items: center; gap: 10px; width: 100%;">
+                <label for="genreSelect"
+                    style="font-size: 16px; font-family: 'Montserrat', sans-serif; font-weight: 400; color: #ddd; white-space: nowrap;">
+                    Genre:
+                </label>
+                <select id="genreSelect" title="Wrong genre? Choose the right one. Three matching votes change it for everyone."
+                    style="flex: none; max-width: 190px; padding: 6px 10px; font-size: 15px; font-family: 'Montserrat', sans-serif; font-weight: 400; color: #fff; background: rgba(28, 28, 28, 0.95); border: 1px solid rgba(255, 255, 255, 0.25); border-radius: 6px;">
+                </select>
+                <span id="genreStatus" class="link-status" role="status" hidden style="flex: 1; font-family: 'Montserrat', sans-serif;"></span>
+                <button id="genreUnlockBtn" type="button" hidden title="Let visitors vote on the genre of this song again"
+                    style="padding: 5px 10px; font-size: 13px; font-family: 'Montserrat', sans-serif; font-weight: 400; color: #fff; background: rgba(28, 28, 28, 0.95); border: 1px solid rgba(255, 255, 255, 0.25); border-radius: 6px; cursor: pointer; white-space: nowrap;">
+                    Allow votes
                 </button>
             </div>
 
