@@ -1,6 +1,7 @@
-# Keep everything out of the image except the public site files
+# Keep everything out of the image except the site files and the upload server
 *
 !nginx.conf
+!upload-server.js
 !index.html
 !upload.html
 !edit.html

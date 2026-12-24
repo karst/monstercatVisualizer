@@ -12,7 +12,8 @@ The bars use the calibration of the SpaceBar plugin from [FLMonsterStars](https:
 - Install Docker
 - Clone this github repo into a folder
 - Copy `.env.example` to `.env` and put your upload password in it
-- Run `docker compose up -d --build` in this folder.
+- Run `docker compose up -d` in this folder.
+- To update, run `docker compose up -d --pull always`. Your songs, covers and settings stay in the folder.
 - Browse to `http://localhost:8080` or whichever IP and port you are running this on.
 
 # Preview

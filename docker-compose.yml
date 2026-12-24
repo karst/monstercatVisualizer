@@ -1,24 +1,24 @@
+# Update with: docker compose up -d --pull always
 services:
   visualizer:
-    build: .
+    image: ghcr.io/karst/monstercatvisualizer:latest
     container_name: monstercat-visualizer
     ports:
       - "8080:80"
     volumes:
-      # nginx.conf only exposes audio/, cover/ and settings.js from this folder
+      # Your songs, covers and settings.js. nginx.conf only exposes those from this folder.
       - ./:/srv/data:ro
     restart: unless-stopped
 
   uploader:
-    image: node:24-alpine
+    image: ghcr.io/karst/monstercatvisualizer:latest
     container_name: monstercat-uploader
-    working_dir: /app
-    command: node /app/upload-server.js
+    command: node /srv/app/upload-server.js
     environment:
       - PORT=3001
-      - VISUALIZER_DIR=/app
+      - VISUALIZER_DIR=/srv/data
       - UPLOAD_PASSWORD=${UPLOAD_PASSWORD:?Put UPLOAD_PASSWORD in the .env file, see .env.example}
     volumes:
-      - ./:/app
+      - ./:/srv/data
     network_mode: "service:visualizer"
     restart: unless-stopped
