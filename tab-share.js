@@ -1,10 +1,11 @@
 // "Share a tab": the visualizer listens to the sound of another browser tab. Nothing is recorded or sent anywhere.
-// Works in Chrome and Edge on a computer; other browsers do not share the sound of a tab.
+// Works in Chrome and Edge on a computer; other browsers do not share the sound of a tab, so there the button stays hidden.
 (() => {
     "use strict";
     const button = document.getElementById("shareTabBtn");
     const media = navigator.mediaDevices;
     const supported = Boolean(media && media.getDisplayMedia && media.getSupportedConstraints().suppressLocalAudioPlayback);
+    button.hidden = !supported;
     let stream = null;
     let count = 0;
 
@@ -48,10 +49,6 @@
 
     async function start() {
         const say = window.linkPanel.say;
-        if (!supported) {
-            window.linkPanel.message("Sharing a tab only works in Chrome or Edge on a computer. Other browsers do not pass on the sound.", true);
-            return;
-        }
         window.linkPanel.message("Choose the tab with the music and leave \"Also share tab audio\" on.");
         let picked;
         try {
