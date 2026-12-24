@@ -141,6 +141,18 @@ function updateField(deltaTime) {
     advance(clouds, distance);
 }
 
+// Runs the field ahead on page load, so the screen starts full instead of filling up from the left.
+// The slowest items need about 45 seconds to cross the screen at this speed.
+let fieldFilled = false;
+function fillField() {
+    if (fieldFilled) return;
+    fieldFilled = true;
+    const speed = animationSpeed;
+    animationSpeed = 3;
+    for (let time = 0; time < 60000; time += 100) updateField(100);
+    animationSpeed = speed;
+}
+
 function drawCloudCanvas() {
     cloudCtx.globalCompositeOperation = 'source-over';
     cloudCtx.clearRect(0, 0, cloudCanvas.width, cloudCanvas.height);

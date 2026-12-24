@@ -265,6 +265,7 @@ function changeColor(genre, custom) {
     const color = own || (settings.genreColors && (settings.genreColors[genre] || settings.genreColors.Default));
     if (!color) return;
     particleColor = color;
+    fillField(); // only does something for the first song: the stars start in its colour
     if (own || settings.genreColorsActive) {
         barFrom = barColor;
         barTo = parseColor(color);
