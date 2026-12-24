@@ -6,6 +6,8 @@ The project [audioMotion-analyzer](https://github.com/hvianna/audioMotion-analyz
 
 This fork expands on [kaischallenberg's Monstercat Visualizer](https://github.com/kaischallenberg/monstercatVisualizer) to make it run in a docker server and allow for uploading of files directly without having to do any manual editing of code.
 
+The bars use the calibration of the SpaceBar plugin from [FLMonsterStars](https://github.com/karst/FLMonsterStars), see [docs/spacebar-calibration.md](docs/spacebar-calibration.md).
+
 # Install
 - Install Docker
 - Clone this github repo into a folder

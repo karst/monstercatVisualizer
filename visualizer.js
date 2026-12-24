@@ -1,8 +1,6 @@
 let first = false;
 const container = document.getElementById("visualizer");
 
-const smoothWidth = 7;
-const smoothDivi = 5;
 let frameRate = 120;
 const cssSmooth = false;
 
@@ -30,10 +28,8 @@ setInterval(() => {
 let energyLow = 0;
 let audioMotion = null;
 
-const BAR_INDICES = [
-    0, 1, 2, 3, 5, 7, 9, 10, 12, 14, 17, 20, 23, 28, 34, 41,
-    49, 60, 74, 96, 118, 140, 171, 200, 232, 260, 290, 325, 357, 388, 419, 450
-];
+// audioMotion bars that drive the particle speed (kick range)
+const PARTICLE_BARS = [5, 7];
 
 function readBarValue(bar) {
     if (!bar) return 0;
@@ -79,63 +75,45 @@ function initAudioMotion() {
                     first = true;
                 }
 
-                const idx4 = Math.min(BAR_INDICES[4], tempBars.length - 1);
-                const idx5 = Math.min(BAR_INDICES[5], tempBars.length - 1);
+                const idx4 = Math.min(PARTICLE_BARS[0], tempBars.length - 1);
+                const idx5 = Math.min(PARTICLE_BARS[1], tempBars.length - 1);
                 particleSpeed(Math.max(readBarValue(tempBars[idx4]), readBarValue(tempBars[idx5])) * 100);
-
-                // Keep BAR_INDICES intact and write per-frame amplitudes into a separate array
-                const levels = new Array(BAR_INDICES.length).fill(0);
-
-                for (let x = 0; x < BAR_INDICES.length; x++) {
-                    const start = Math.min(BAR_INDICES[x], tempBars.length - 1);
-                    const next = x + 1 < BAR_INDICES.length
-                        ? Math.min(BAR_INDICES[x + 1], tempBars.length)
-                        : Math.min(start + 1, tempBars.length);
-
-                    if ((next - start) > 5) {
-                        let max = 0;
-                        for (let y = start; y < next; y++) {
-                            const val = readBarValue(tempBars[y]);
-                            if (val >= max) {
-                                max = val;
-                            }
-                        }
-                        levels[x] = max;
-                    } else {
-                        levels[x] = readBarValue(tempBars[start]);
-                    }
-                }
-
-                const smoothed = [...levels];
-                for (let x = 0; x < smoothed.length; x++) {
-                    for (let y = 1; y < smoothWidth; y++) {
-                        if (smoothed[x + y] !== undefined && levels[x] > smoothed[x + y]) {
-                            smoothed[x + y] = Math.min(1, smoothed[x + y] + levels[x] / (smoothDivi * y));
-                        }
-
-                        if (smoothed[x - y] !== undefined && levels[x] > smoothed[x - y]) {
-                            smoothed[x - y] = Math.min(1, smoothed[x - y] + levels[x] / (smoothDivi * y));
-                        }
-                    }
-                }
-
-                for (let x = 0; x < smoothed.length; x++) {
-                    const leftBar = document.getElementById(`bar-${x * 2}`);
-                    if (leftBar) {
-                        leftBar.style.width = `${smoothed[x] * 375 + 2}px`;
-                    }
-                    if (x !== smoothed.length - 1) {
-                        const rightBar = document.getElementById(`bar-${x * 2 + 1}`);
-                        if (rightBar) {
-                            rightBar.style.width = `${((smoothed[x] + smoothed[x + 1]) / 2) * 375 + 2}px`;
-                        }
-                    }
-                }
             }
         }
     );
 
     window.audioMotion = audioMotion;
+    startBars(audioMotion);
+}
+
+// Draws the bars with the SpaceBar calibration (spacebar.js), from its own tap on the audio.
+function startBars(analyzer) {
+    const audioCtx = analyzer.audioCtx;
+    const spaceBar = SpaceBar.createSpaceBar(audioCtx.sampleRate);
+    const tap = audioCtx.createAnalyser();
+    tap.fftSize = spaceBar.fftSize;
+    analyzer.connectedSources.forEach((source) => source.connect(tap));
+
+    const samples = new Float32Array(tap.fftSize);
+    const bars = Array.from(document.querySelectorAll("#visualizer .bar"));
+    let last = performance.now();
+
+    function draw(now) {
+        requestAnimationFrame(draw);
+        const dt = Math.max(0, now - last) / 1000;
+        last = now;
+
+        tap.getFloatTimeDomainData(samples);
+        const levels = spaceBar.update(samples, dt);
+
+        // Even bars are the 32 points, odd bars the average of their neighbours
+        bars.forEach((bar, i) => {
+            const x = i >> 1;
+            const level = i % 2 ? (levels[x] + levels[x + 1]) / 2 : levels[x];
+            bar.style.width = `${SpaceBar.barLength(level).toFixed(2)}px`;
+        });
+    }
+    requestAnimationFrame(draw);
 }
 
 window.addEventListener("audiomotion-ready", initAudioMotion);
