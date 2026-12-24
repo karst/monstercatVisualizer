@@ -8,6 +8,7 @@
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400&display=swap">
     <script src="./settings.js"></script>
     <script src="./genre-picker.js"></script>
+    <script src="./admin.js"></script>
     <style>
         * { box-sizing: border-box; font-family: 'Montserrat', sans-serif; font-weight: 400; }
         body {
@@ -87,6 +88,7 @@
         const statusEl = document.getElementById("status");
         const submitBtn = document.getElementById("submitBtn");
 
+        admin.replacesPassword(document.getElementById("password"));
         const genrePicker = createGenrePicker(genreSelect);
         genrePicker.fill((typeof settings !== "undefined" && settings.genreColors) || { Default: "#FFFFFF" });
 
@@ -116,6 +118,7 @@
                 form.reset();
                 genrePicker.set("Default");
             } catch (err) {
+                admin.refresh(); // shows the password field when the login has ended
                 statusEl.style.color = "#FF7B7B";
                 statusEl.textContent = err.message;
             } finally {

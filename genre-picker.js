@@ -3,6 +3,11 @@
     "use strict";
     const CUSTOM = "__custom";
 
+    // Genres that Monstercat added later. They work without changing settings.js; a colour in settings.js wins.
+    const NEW_GENRES = { Garage: "#DD51DD" };
+    const withNewGenres = (genreColors) => ({ ...genreColors, ...Object.fromEntries(Object.entries(NEW_GENRES).filter(([name]) => !(name in genreColors))) });
+    if (typeof settings !== "undefined" && settings.genreColors) settings.genreColors = withNewGenres(settings.genreColors);
+
     /** "f80", "#ff8800" and " #FF8800 " all become "#FF8800". Empty when it is not a colour code. */
     function parseHex(text) {
         const match = /^#?([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(String(text || "").trim());
@@ -48,8 +53,8 @@
 
         const picker = {
             fill(genreColors) {
-                colours = genreColors;
-                select.replaceChildren(...Object.keys(genreColors).map((name) => new Option(name, name)), new Option("Custom colour...", CUSTOM));
+                colours = withNewGenres(genreColors);
+                select.replaceChildren(...Object.keys(colours).map((name) => new Option(name, name)), new Option("Custom colour...", CUSTOM));
                 picker.set(genre);
             },
             set(newGenre, colour) {
@@ -94,7 +99,7 @@
         return picker;
     }
 
-    const api = { createGenrePicker, parseHex, trackLabel };
+    const api = { createGenrePicker, parseHex, trackLabel, withNewGenres };
     if (typeof module !== "undefined" && module.exports) module.exports = api;
     else Object.assign(root, api);
 })(typeof window !== "undefined" ? window : globalThis);

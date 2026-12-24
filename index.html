@@ -15,6 +15,7 @@
     <script defer src="./spacebar.js"></script>
     <script defer src="./visualizer.js"></script>
     <script defer src="./audio.js"></script>
+    <script defer src="./admin.js"></script>
     <script defer src="./links.js"></script>
 </head>
 
@@ -111,13 +112,18 @@
                     <button id="linkPlayBtn" type="button">Play</button>
                     <button id="linkSaveBtn" type="button" title="Keeps your changes in this browser">Save</button>
                     <button id="linkRemoveBtn" type="button" title="Removes the song from My links in this browser">Remove</button>
-                </div>
-                <div id="linkActions" class="link-row" hidden>
-                    <input id="linkPassword" type="password" placeholder="Upload password" aria-label="Upload password" autocomplete="current-password" />
-                    <button id="linkShareBtn" type="button" title="Adds the song to the list for everyone">Add for everyone</button>
+                    <button id="linkShareBtn" type="button" hidden title="Adds the song to the list for everyone">Add for everyone</button>
                 </div>
                 <div id="linkStatus" class="link-status" role="status"></div>
             </div>
+
+            <form id="adminPanel" class="link-panel" hidden>
+                <div class="link-row">
+                    <input id="adminPassword" type="password" placeholder="Admin password" aria-label="Admin password" autocomplete="current-password" required />
+                    <button id="adminLoginBtn" type="submit">Log in</button>
+                </div>
+                <div id="adminStatus" class="link-status" role="status"></div>
+            </form>
 
             <div style="display: flex; align-items: center; width: 100%;">
                 <input id="timelineScrubber" type="range" min="0" max="100" step="0.1" value="0" aria-label="Timeline scrubber"
@@ -147,13 +153,17 @@
                         style="padding: 5px 10px; font-size: 13px; font-family: 'Montserrat', sans-serif; font-weight: 400; color: #fff; background: rgba(28, 28, 28, 0.95); border: 1px solid rgba(255, 255, 255, 0.25); border-radius: 6px; cursor: pointer;">
                         Play from link
                     </button>
-                    <button id="openUploadBtn" type="button"
+                    <button id="openUploadBtn" type="button" hidden
                         style="padding: 5px 10px; font-size: 13px; font-family: 'Montserrat', sans-serif; font-weight: 400; color: #fff; background: rgba(28, 28, 28, 0.95); border: 1px solid rgba(255, 255, 255, 0.25); border-radius: 6px; cursor: pointer;">
                         Upload Track
                     </button>
-                    <button id="openEditBtn" type="button"
+                    <button id="openEditBtn" type="button" hidden
                         style="padding: 5px 10px; font-size: 13px; font-family: 'Montserrat', sans-serif; font-weight: 400; color: #fff; background: rgba(28, 28, 28, 0.95); border: 1px solid rgba(255, 255, 255, 0.25); border-radius: 6px; cursor: pointer;">
                         Edit / Delete
+                    </button>
+                    <button id="adminBtn" type="button" aria-expanded="false" aria-controls="adminPanel"
+                        style="padding: 5px 10px; font-size: 13px; font-family: 'Montserrat', sans-serif; font-weight: 400; color: #fff; background: rgba(28, 28, 28, 0.95); border: 1px solid rgba(255, 255, 255, 0.25); border-radius: 6px; cursor: pointer;">
+                        Admin
                     </button>
                 </div>
                 <div style="white-space: nowrap;">
@@ -396,6 +406,52 @@
                 });
             }
 
+            // Upload Track, Edit / Delete and "Add for everyone" are there for a logged-in admin only
+            const adminBtn = document.getElementById("adminBtn");
+            const adminPanel = document.getElementById("adminPanel");
+            const adminPassword = document.getElementById("adminPassword");
+            const adminStatus = document.getElementById("adminStatus");
+            const adminLoginBtn = document.getElementById("adminLoginBtn");
+
+            function showAdminPanel(open) {
+                adminPanel.hidden = !open;
+                adminBtn.setAttribute("aria-expanded", String(open));
+                adminPassword.value = "";
+                adminStatus.textContent = "";
+            }
+            function showAdminButtons() {
+                openUploadBtn.hidden = openEditBtn.hidden = !admin.active;
+                document.getElementById("linkShareBtn").hidden = !admin.active;
+                adminBtn.textContent = admin.active ? "Log out" : "Admin";
+            }
+            document.addEventListener("admin", showAdminButtons);
+            admin.refresh();
+
+            adminBtn.addEventListener("click", async () => {
+                if (admin.active) {
+                    await admin.logout().catch(() => admin.refresh());
+                    adminBtn.blur();
+                    return;
+                }
+                showAdminPanel(adminPanel.hidden);
+                if (!adminPanel.hidden) adminPassword.focus();
+            });
+            adminPanel.addEventListener("submit", async (e) => {
+                e.preventDefault();
+                adminLoginBtn.disabled = true;
+                try {
+                    await admin.login(adminPassword.value);
+                    showAdminPanel(false);
+                    document.activeElement.blur(); // lets the menu fade out again
+                } catch (err) {
+                    adminStatus.textContent = err.message;
+                    adminStatus.classList.add("error");
+                    adminPassword.select();
+                } finally {
+                    adminLoginBtn.disabled = false;
+                }
+            });
+
             if (volumeSliderEl) {
                 volumeSliderEl.addEventListener("input", () => {
                     applyOutputVolume(volumeSliderEl.value);
@@ -566,7 +622,7 @@
             // Takes over a changed song list while the current song keeps playing
             function applySettings(text) {
                 const fresh = new Function(`${text}\nreturn { settings, songList };`)();
-                Object.assign(settings.genreColors, fresh.settings.genreColors);
+                Object.assign(settings.genreColors, fresh.settings.genreColors); // keeps the new genres of genre-picker.js
                 songList = fresh.songList;
                 lastSongs = [];
                 if (selectEl) {

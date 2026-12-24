@@ -8,6 +8,7 @@
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400&display=swap">
     <script src="./settings.js"></script>
     <script src="./genre-picker.js"></script>
+    <script src="./admin.js"></script>
     <style>
         * { box-sizing: border-box; font-family: 'Montserrat', sans-serif; font-weight: 400; }
         body {
@@ -146,6 +147,7 @@
 
         let tracksCache = [];
 
+        admin.replacesPassword(document.getElementById("password"));
         const genrePicker = createGenrePicker(genreSelect);
 
         function fillTrackForm(track) {
@@ -269,6 +271,7 @@
                 statusEl.textContent = `${data.message}. The visualizer picks it up within a few seconds.`;
                 await loadTracks(chosenIdx);
             } catch (err) {
+                admin.refresh(); // shows the password field when the login has ended
                 statusEl.style.color = "#FF7B7B";
                 statusEl.textContent = err.message;
             } finally {
@@ -281,7 +284,7 @@
             const passwordVal = document.getElementById("password").value;
             if (!chosenIdx) return;
 
-            if (!passwordVal) {
+            if (!passwordVal && !admin.active) {
                 statusEl.style.color = "#FF7B7B";
                 statusEl.textContent = "Enter your password first before deleting a track.";
                 return;
@@ -318,6 +321,7 @@
                 statusEl.textContent = `${data.message}. The visualizer picks it up within a few seconds.`;
                 await loadTracks();
             } catch (err) {
+                admin.refresh(); // shows the password field when the login has ended
                 statusEl.style.color = "#FF7B7B";
                 statusEl.textContent = err.message;
             } finally {

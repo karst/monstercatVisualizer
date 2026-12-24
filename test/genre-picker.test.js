@@ -1,7 +1,7 @@
 // Run with: node --test test/genre-picker.test.js
 const test = require("node:test");
 const assert = require("node:assert");
-const { parseHex, trackLabel } = require("../genre-picker.js");
+const { parseHex, trackLabel, withNewGenres } = require("../genre-picker.js");
 
 test("colour codes are accepted in the usual ways", () => {
     for (const ok of ["#ff8800", "FF8800", " #F80 ", "f80"]) assert.strictEqual(parseHex(ok), "#FF8800");
@@ -14,4 +14,9 @@ test("the additional text is part of the name in the list", () => {
     assert.strictEqual(trackLabel({ ...song, Additional: false }), "Matduke - Welcome To The Darkness");
     assert.strictEqual(trackLabel({ ...song, Additional: "Jalmaan FLIP" }), "Matduke - Welcome To The Darkness (Jalmaan FLIP)");
     assert.strictEqual(trackLabel({ ...song, Additional: "(RIOT Remix)" }), "Matduke - Welcome To The Darkness (RIOT Remix)");
+});
+
+test("new genres are added, and a colour in settings.js wins", () => {
+    assert.deepStrictEqual(withNewGenres({ Default: "#FFFFFF" }), { Default: "#FFFFFF", Garage: "#DD51DD" });
+    assert.strictEqual(withNewGenres({ Garage: "#123456" }).Garage, "#123456");
 });

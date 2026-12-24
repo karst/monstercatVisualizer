@@ -9,8 +9,9 @@ This fork expands on [kaischallenberg's Monstercat Visualizer](https://github.co
 The bars use the calibration of the SpaceBar plugin from [FLMonsterStars](https://github.com/karst/FLMonsterStars), see [docs/spacebar-calibration.md](docs/spacebar-calibration.md).
 
 # Songs
-- **Upload Track**: stores the song on your server (needs the upload password).
-- **Play from link**: plays a Google Drive, Dropbox or direct link. The song is not stored on the server. Links are remembered in your own browser, or added for everyone with the upload password. Share the file as "Anyone with the link".
+- **Upload Track**: stores the song on your server (admin).
+- **Admin**: log in with the upload password to see Upload Track, Edit / Delete and "Add for everyone". You stay logged in for 30 days in that browser. After 5 wrong passwords a visitor has to wait 15 minutes.
+- **Play from link**: plays a Google Drive, Dropbox or direct link. The song is not stored on the server. Links are remembered in your own browser, or added for everyone by an admin. Share the file as "Anyone with the link".
 - **Edit** next to the track list appears while one of your own links plays. It changes or removes the song in your browser.
 - Artist, title and cover come from the file. A missing cover is looked up on MusicBrainz / Cover Art Archive and iTunes. You can also paste a link to your own cover; it is cropped to a square.
 - Every genre has its own colour. Choose *Custom colour* in the genre list to give a song its own, as a code like `#FF8800`.

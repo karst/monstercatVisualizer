@@ -1,5 +1,5 @@
 // "Play from link": songs from Google Drive, Dropbox or a direct link.
-// Links you play are remembered in this browser only. With the upload password a link can be added for everyone.
+// Links you play are remembered in this browser only. An admin can add a link for everyone.
 (() => {
     "use strict";
     const STORAGE = "myLinks";
@@ -180,7 +180,7 @@
         clearTimeout(coverTimer);
         lookupTimer = coverTimer = null;
         current = null;
-        for (const id of ["linkDetails", "linkCoverRow", "linkOwnActions", "linkActions"]) el(id).hidden = true;
+        for (const id of ["linkDetails", "linkCoverRow", "linkOwnActions"]) el(id).hidden = true;
         el("linkUrl").value = "";
     }
 
@@ -335,7 +335,7 @@
             if (/^https:/.test(known.Cover)) el("linkCoverUrl").value = known.Cover;
         }
         current.coverFixed = Boolean(current.cover);
-        for (const id of ["linkDetails", "linkCoverRow", "linkOwnActions", "linkActions"]) el(id).hidden = false;
+        for (const id of ["linkDetails", "linkCoverRow", "linkOwnActions"]) el(id).hidden = false;
         showOwnButtons();
         shareLabel(songList.some((item) => item.Audio && fileKey(item.Audio) === fileKey(src)));
         lookup();
@@ -361,7 +361,7 @@
         const aliases = [
             [/drumandbass|drumnbass|dnb|jungle|liquid/, "DNB"], [/hardcore|hardstyle|harddance|gabber/, "HardDance"],
             [/drumstep/, "Drumstep"], [/dubstep|riddim|brostep/, "Dubstep"], [/futurebass/, "FutureBass"], [/glitch/, "GlitchHop"],
-            [/nudisco|disco/, "NuDisco"], [/trance/, "Trance"], [/trap/, "Trap"], [/breaks|breakbeat/, "Breaks"], [/techno/, "Techno"],
+            [/nudisco|disco/, "NuDisco"], [/trance/, "Trance"], [/trap/, "Trap"], [/breaks|breakbeat/, "Breaks"], [/techno/, "Techno"], [/garage|2step|ukg/, "Garage"],
             [/electrohouse|complextro|electro$/, "Electro"], [/house/, "House"], [/electronic|dance|edm/, "Electronic"]
         ];
         const alias = aliases.find(([pattern, genre]) => pattern.test(wanted) && known.includes(genre));
@@ -498,7 +498,7 @@
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({
-                    password: el("linkPassword").value, src: current.src, artist: entry.Artist, title: entry.Title,
+                    src: current.src, artist: entry.Artist, title: entry.Title,
                     additional: entry.Additional || "", genre: entry.Genre, color: entry.Color, cover: current.cover, coverLink: current.coverLink
                 })
             });
@@ -512,6 +512,7 @@
             status(updated ? "Updated. The list changes within a few seconds." : "Added. It appears in the list within a few seconds.");
             shareLabel(true);
         } catch (err) {
+            admin.refresh(); // hides the button when the login has ended
             status(err.message, true);
         } finally {
             button.disabled = false;

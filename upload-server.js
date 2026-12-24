@@ -3,6 +3,7 @@ const fs = require("fs");
 const path = require("path");
 const vm = require("vm");
 const { createSources, resolveLink, linkKey } = require("./sources");
+const { createAuth, loadKey } = require("./auth");
 
 const PORT = Number(process.env.PORT || 3001);
 const VISUALIZER_DIR = process.env.VISUALIZER_DIR || "/app";
@@ -16,6 +17,7 @@ const SETTINGS_PATH = path.join(VISUALIZER_DIR, "settings.js");
 
 fs.mkdirSync(AUDIO_DIR, { recursive: true });
 fs.mkdirSync(COVER_DIR, { recursive: true });
+const auth = createAuth({ password: UPLOAD_PASSWORD, key: loadKey(path.join(VISUALIZER_DIR, ".admin-key")) });
 
 function sanitizeSlug(input, fallback = "track") {
     const cleaned = String(input || "")
@@ -312,6 +314,23 @@ function readJson(req, limit) {
     });
 }
 
+// GET: am I logged in? POST: log in. DELETE: log out.
+async function handleAdmin(req, res) {
+    if (req.method === "POST") {
+        const body = await readJson(req, 10000);
+        const refused = auth.checkPassword(req, body.password);
+        if (refused) return sendJson(res, refused.status, { error: refused.error });
+        res.setHeader("Set-Cookie", auth.loginCookie(req));
+        return sendJson(res, 200, { admin: true });
+    }
+    if (req.method === "DELETE") {
+        res.setHeader("Set-Cookie", auth.logoutCookie(req));
+        return sendJson(res, 200, { admin: false });
+    }
+    if (req.method !== "GET") return sendJson(res, 405, { error: "Not allowed" });
+    return sendJson(res, 200, { admin: auth.isAdmin(req) });
+}
+
 // Songs from links. Returns false when the request is for something else.
 async function handleLinks(req, res, url) {
     if (req.method === "GET" && url.pathname === "/api/stream") {
@@ -322,18 +341,18 @@ async function handleLinks(req, res, url) {
         sendJson(res, 200, await sources.lookup(url.searchParams.get("artist"), url.searchParams.get("title")));
     } else if (req.method === "POST" && url.pathname === "/api/link") {
         const body = await readJson(req, 4 * 1024 * 1024);
-        if (!UPLOAD_PASSWORD || body.password !== UPLOAD_PASSWORD) {
-            sendJson(res, 401, { error: "Invalid password" });
-        } else {
-            sendJson(res, 200, addLink(body));
-        }
+        const refused = auth.check(req, body.password);
+        if (refused) sendJson(res, refused.status, { error: refused.error });
+        else sendJson(res, 200, addLink(body));
+    } else if (url.pathname === "/api/admin") {
+        await handleAdmin(req, res);
     } else {
         return false;
     }
     return true;
 }
 
-const LINK_PATHS = ["/api/stream", "/api/details", "/api/lookup", "/api/link"];
+const LINK_PATHS = ["/api/stream", "/api/details", "/api/lookup", "/api/link", "/api/admin"];
 
 const server = http.createServer((req, res) => {
     const reqUrl = new URL(req.url, `http://${req.headers.host || "localhost"}`);
@@ -389,8 +408,9 @@ const server = http.createServer((req, res) => {
                 const fullBody = Buffer.concat(chunks);
                 const { fields, files } = parseMultipart(fullBody, req.headers["content-type"]);
 
-                if (fields.password !== UPLOAD_PASSWORD) {
-                    sendJson(res, 401, { error: "Invalid password" });
+                const refused = auth.check(req, fields.password);
+                if (refused) {
+                    sendJson(res, refused.status, { error: refused.error });
                     return;
                 }
 
@@ -504,8 +524,9 @@ const server = http.createServer((req, res) => {
             const fullBody = Buffer.concat(chunks);
             const { fields, files } = parseMultipart(fullBody, req.headers["content-type"]);
 
-            if (fields.password !== UPLOAD_PASSWORD) {
-                sendJson(res, 401, { error: "Invalid password" });
+            const refused = auth.check(req, fields.password);
+            if (refused) {
+                sendJson(res, refused.status, { error: refused.error });
                 return;
             }
 

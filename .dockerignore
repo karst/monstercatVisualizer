@@ -3,6 +3,7 @@
 !nginx.conf
 !upload-server.js
 !sources.js
+!auth.js
 !index.html
 !upload.html
 !edit.html
@@ -13,5 +14,6 @@
 !audio.js
 !links.js
 !genre-picker.js
+!admin.js
 !bg
 !fonts
