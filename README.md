@@ -40,3 +40,5 @@ https://github.com/user-attachments/assets/5a030c3d-f606-41e0-9d37-6a91ed12bfee
 
 **Disclaimer: This version is not official and was not commissioned by Monstercat or the artists. It serves only as a learning project.**
 
+## Preview in chat apps
+A link to the site shows a moving picture in Discord and Telegram. It is drawn by [embed/source.html](embed/source.html); `python3 embed/make.py` turns it into `embed.gif` and `embed.mp4`.
