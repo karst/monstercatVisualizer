@@ -1,32 +1,18 @@
-// Passes the connection between the visualizer and Music Assistant (Sendspin) on.
+// Passes the connection between the visualizer and the Music Assistant of the admin on. Visitors do not use this: their browser
+// connects to their own Music Assistant by itself (music-player.js). This is for browsers that cannot do that, such as many TVs.
 // The site can be public while Music Assistant is inside your home, so only the admin, and a TV the admin chose, get through.
 "use strict";
 const fs = require("fs");
 const http = require("http");
 const net = require("net");
+const { readAddress, hostOf, labelOf: label } = require("./music-address");
 
-const PORT = 8927; // where Music Assistant listens for Sendspin players
-const WEB_PORTS = [8095, 8097, 8123]; // Music Assistant and Home Assistant themselves: people copy these from their browser
 const MAX_CONNECTIONS = 20;
 const MAX_COVER = 15 * 1024 * 1024;
 const TIMEOUT = 8000;
 const PASSED_ON = ["sec-websocket-key", "sec-websocket-version", "sec-websocket-extensions", "sec-websocket-protocol"];
 
 const fail = (message, status) => Object.assign(new Error(message), { status });
-
-/** Accepts "192.168.1.20", "192.168.1.20:8927" and addresses copied from the browser. */
-function readAddress(text) {
-    const typed = String(text || "").trim();
-    let url;
-    try {
-        url = new URL(/^[a-z]+:\/\//i.test(typed) ? typed.replace(/^[a-z]+/i, "http") : `http://${typed}`);
-    } catch (_) { /* handled below */ }
-    if (!typed || !url || url.username || !/^(\[[0-9a-f:.]+\]|[a-z0-9._-]+)$/i.test(url.hostname)) {
-        throw fail("Fill in the address of Music Assistant, like 192.168.1.20", 400);
-    }
-    const port = Number(url.port) || PORT;
-    return { host: url.hostname.replace(/^\[|\]$/g, ""), port: WEB_PORTS.includes(port) ? PORT : port };
-}
 
 function createMusicAssistant({ file, timeout = TIMEOUT }) {
     const open = new Set();
@@ -38,7 +24,6 @@ function createMusicAssistant({ file, timeout = TIMEOUT }) {
             return null; // not set up yet
         }
     }
-    const label = ({ host, port }) => `${host.includes(":") ? `[${host}]` : host}${port === PORT ? "" : `:${port}`}`;
 
     function dial(target) {
         return new Promise((resolve, reject) => {
@@ -85,9 +70,8 @@ function createMusicAssistant({ file, timeout = TIMEOUT }) {
         other.on("error", () => other.destroy());
         if (socket.destroyed) return other.destroy();
         const headers = PASSED_ON.filter((name) => req.headers[name]).map((name) => `${name}: ${req.headers[name]}`);
-        const host = target.host.includes(":") ? `[${target.host}]` : target.host;
         // Cookies stay here: they are of this site
-        other.write(["GET /sendspin HTTP/1.1", `Host: ${host}:${target.port}`, "Connection: Upgrade", "Upgrade: websocket", ...headers, "", ""].join("\r\n"));
+        other.write(["GET /sendspin HTTP/1.1", `Host: ${hostOf(target)}:${target.port}`, "Connection: Upgrade", "Upgrade: websocket", ...headers, "", ""].join("\r\n"));
         if (head.length) other.write(head);
         for (const side of [socket, other]) { side.setNoDelay(true); side.setTimeout(0); }
         socket.pipe(other).pipe(socket);
@@ -123,4 +107,4 @@ function createMusicAssistant({ file, timeout = TIMEOUT }) {
     return { address: () => { const target = address(); return target ? label(target) : ""; }, check, save, connect, cover };
 }
 
-module.exports = { createMusicAssistant, readAddress };
+module.exports = { createMusicAssistant };

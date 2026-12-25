@@ -46,9 +46,11 @@ Open `/tv` on a TV and press OK. Scan the code with a phone (or open `/remote` a
 The QR codes are drawn by [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) (MIT licence).
 
 ## Music Assistant / Home Assistant
-The visualizer can be a player of [Music Assistant](https://www.music-assistant.io), over [Sendspin](https://www.sendspin-audio.com): in time with your other Sendspin players, and with the song name and cover. Log in as admin, press **Music Assistant** and fill in its IP address. Then choose "Monstercat Visualizer" as the player in Music Assistant. For a TV in TV mode, use the button on the `/remote` page of a phone that is logged in as admin.
+Anyone can let the visualizer play along with their own [Music Assistant](https://www.music-assistant.io), over [Sendspin](https://www.sendspin-audio.com): in time with the other Sendspin players, and with the song name and cover. Press **Music Assistant**, fill in its IP address and allow access to the local network. Then choose "Monstercat Visualizer" as the player in Music Assistant. The address is only kept in that browser, and the browser connects directly: the music does not go through the server. Artist and title do, to find the genre. In TV mode the phone passes the address to the TV through the server, which does not save it.
 
-The server connects to Music Assistant on port 8927, so they have to be able to reach each other. Only the admin, and a TV the admin chose, can use this connection. A reverse proxy in front of the site has to pass WebSockets on. `sendspin.js` is made from [vendor/sendspin-entry.js](vendor/sendspin-entry.js).
+This works in Chrome and Edge (142 or newer) on a computer or Android. Safari and Firefox do not let a secure site connect to a device at home, so the button is hidden there.
+
+For the admin there is a second way, for browsers that cannot do this, such as many TVs: the server passes the connection to the admin's Music Assistant on (port 8927). Only the admin, and a TV the admin chose on the `/remote` page, can use that. A reverse proxy in front of the site has to pass WebSockets on for this. `sendspin.js` is made from [vendor/sendspin-entry.js](vendor/sendspin-entry.js).
 
 ## Preview in chat apps
 A link to any page of the site shows a moving picture in Discord and Telegram; `nginx.conf` adds the tags to every page. It is drawn by [embed/source.html](embed/source.html); `python3 embed/make.py` turns it into `embed.gif` and `embed.mp4`.

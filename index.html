@@ -23,6 +23,7 @@
     <script defer src="./tab-share.js"></script>
     <script defer src="./links.js"></script>
     <script defer src="./genre-vote.js"></script>
+    <script defer src="./music-address.js"></script>
     <script defer src="./music-player.js"></script>
     <script defer src="./tv.js"></script>
 </head>
@@ -149,6 +150,7 @@
                 <div class="link-row">
                     <input id="musicAddress" type="text" placeholder="192.168.1.20" aria-label="Address of Music Assistant" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="200" required />
                     <button id="musicConnectBtn" type="submit">Connect</button>
+                    <button id="musicForgetBtn" type="button" hidden title="Removes the address from this browser">Forget</button>
                 </div>
                 <div id="musicStatus" class="link-status" role="status"></div>
             </form>
@@ -201,9 +203,13 @@
                         style="padding: 5px 10px; font-size: 13px; font-family: 'Montserrat', sans-serif; font-weight: 400; color: #fff; background: rgba(28, 28, 28, 0.95); border: 1px solid rgba(255, 255, 255, 0.25); border-radius: 6px; cursor: pointer;">
                         TV mode
                     </button>
-                    <button id="musicBtn" type="button" hidden aria-expanded="false" aria-controls="musicPanel" title="Show the music that plays in Music Assistant (Home Assistant)"
+                    <button id="musicBtn" type="button" hidden aria-expanded="false" aria-controls="musicPanel" title="Show the music of your own Music Assistant (Home Assistant), over Sendspin"
                         style="padding: 5px 10px; font-size: 13px; font-family: 'Montserrat', sans-serif; font-weight: 400; color: #fff; background: rgba(28, 28, 28, 0.95); border: 1px solid rgba(255, 255, 255, 0.25); border-radius: 6px; cursor: pointer;">
                         Music Assistant
+                    </button>
+                    <button id="musicChangeBtn" type="button" hidden title="Use another address, or remove it from this browser"
+                        style="padding: 5px 10px; font-size: 13px; font-family: 'Montserrat', sans-serif; font-weight: 400; color: #fff; background: rgba(28, 28, 28, 0.95); border: 1px solid rgba(255, 255, 255, 0.25); border-radius: 6px; cursor: pointer;">
+                        Change address
                     </button>
                     <button id="openUploadBtn" type="button" hidden
                         style="padding: 5px 10px; font-size: 13px; font-family: 'Montserrat', sans-serif; font-weight: 400; color: #fff; background: rgba(28, 28, 28, 0.95); border: 1px solid rgba(255, 255, 255, 0.25); border-radius: 6px; cursor: pointer;">

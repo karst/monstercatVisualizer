@@ -43,7 +43,7 @@ jobs:
           docker compose up -d --pull never
           sleep 5
           status() { curl -s -o /dev/null -w '%{http_code}' "http://localhost:8080$1"; }
-          for path in / /visualizer.js /spacebar.js /soda.js /settings.js /cover/mcat.png /upload.html /extension.html /tv /remote /tv.js /remote.js /qrcode.js /music-player.js /sendspin.js /sendspin-licenses.txt /embed.gif /embed.mp4 /song-names-extension.zip /links.js /tab-share.js /song-names.js /genre-picker.js /find-genre.js /admin.js /genre-vote.js /api/tracks; do
+          for path in / /visualizer.js /spacebar.js /soda.js /settings.js /cover/mcat.png /upload.html /extension.html /tv /remote /tv.js /remote.js /qrcode.js /music-address.js /music-player.js /sendspin.js /sendspin-licenses.txt /embed.gif /embed.mp4 /song-names-extension.zip /links.js /tab-share.js /song-names.js /genre-picker.js /find-genre.js /admin.js /genre-vote.js /api/tracks; do
             code=$(status "$path"); echo "$code $path"; [ "$code" = 200 ]
           done
           for page in / /tv /remote $(ls *.html | sed 's|^|/|'); do

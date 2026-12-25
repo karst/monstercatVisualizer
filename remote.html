@@ -10,6 +10,7 @@
     <script src="./settings.js"></script>
     <script defer src="./genre-picker.js"></script>
     <script defer src="./admin.js"></script>
+    <script defer src="./music-address.js"></script>
     <script defer src="./remote.js"></script>
     <style>
         @font-face { font-family: "nexa"; src: url("./fonts/bold.woff") format("woff"); font-weight: 700; }
@@ -137,6 +138,13 @@
 
         <section id="songs">
             <button id="music" class="button" type="button" hidden>Play from Music Assistant</button>
+            <form id="musicForm" hidden>
+                <div class="row">
+                    <input id="musicAddress" class="field" type="text" placeholder="192.168.1.20" aria-label="IP address of Music Assistant" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="200" required>
+                    <button class="button" type="submit">Connect</button>
+                </div>
+                <p id="musicHelp" class="quiet" style="margin-top: 8px;">The IP address of your own Music Assistant. It is only saved on this phone and on the TV.</p>
+            </form>
             <h2>Songs</h2>
             <form id="linkForm" class="row">
                 <input id="link" class="field" type="url" placeholder="Paste a Drive, Dropbox or direct link" aria-label="Link to a song" autocomplete="off" required>

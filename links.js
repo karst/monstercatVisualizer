@@ -249,6 +249,7 @@
             switchCover(entry.Cover);
             if (search) findMissing(entry);
         },
+        find: (entry) => findMissing(entry),
         play(entry) {
             guests.add(entry.Audio);
             window.playSong(entry);

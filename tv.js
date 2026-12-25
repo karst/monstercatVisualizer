@@ -199,7 +199,7 @@
             if (!found) throw new Error("This song is no longer in the list.");
             window.playSong(found);
         },
-        music: (value) => musicPlayer.use(String(value || "")),
+        music: (value) => musicPlayer.use(value),
         song: (value) => window.guestSongs.play(cleanSong(value)),
         link: (value) => window.guestSongs.playLink(String(value))
     };
@@ -232,7 +232,7 @@
             await ask({ action: "state", ...room, state: {
                 // Covers from inside a file are too large to send around
                 song: { Artist, Title, Additional: Additional || "", Genre, Color, Audio, CoverLink, Cover: Cover && Cover.length < 2000 ? Cover : "" },
-                started, music: musicPlayer.on,
+                started, music: musicPlayer.on, musicSupported: musicPlayer.supported,
                 ...(window.liveSource ? { playing: liveSource.playing, time: liveSource.time, duration: liveSource.duration }
                     : { playing: !audioEl.paused, time: audioEl.currentTime || 0, duration: audioEl.duration || 0 }),
                 volume: Number(el("outputVolumeSlider").value), background, message

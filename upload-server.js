@@ -447,9 +447,9 @@ async function handleLinks(req, res, url) {
         if (from && from !== "same-origin") return sendJson(res, 403, { error: "Not allowed" }) || true;
         const body = await readJson(req, 300000); // a song can bring its own small cover
         if (body.action === "send" && body.command && body.command.type === "music") {
-            // Only the admin can let a TV play from Music Assistant
-            if (!auth.isAdmin(req)) return sendJson(res, 401, { error: "Log in as admin first" }) || true;
-            body.command.value = body.command.value ? auth.musicPass() : "";
+            // The address is for the TV itself. Only the admin can also let it play through this server.
+            const { value } = body.command;
+            body.command.value = value ? { address: String(value.address || "").slice(0, 200), pass: auth.isAdmin(req) ? auth.musicPass() : "" } : null;
         }
         const answer = await rooms.handle(body, visitorOf(req), res); // "close" of the answer means the visitor has left
         if (!res.destroyed) sendJson(res, 200, answer);

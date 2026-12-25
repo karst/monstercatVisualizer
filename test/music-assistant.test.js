@@ -6,7 +6,7 @@ const net = require("net");
 const os = require("os");
 const path = require("path");
 const { spawn } = require("child_process");
-const { readAddress } = require("../music-assistant");
+const { readAddress, labelOf, socketOf, isHome } = require("../music-address");
 const { createAuth } = require("../auth");
 
 test("reads addresses the way people type them", () => {
@@ -17,6 +17,15 @@ test("reads addresses the way people type them", () => {
     assert.deepEqual(readAddress("ws://ma.lan:8927/sendspin"), { host: "ma.lan", port: 8927 });
     assert.deepEqual(readAddress("[fd00::5]"), { host: "fd00::5", port: 8927 });
     for (const wrong of ["", "   ", "a b", "http://", "http://me:secret@host"]) assert.throws(() => readAddress(wrong), { status: 400 });
+});
+
+test("knows which addresses are inside a home", () => {
+    const home = (text) => isHome(readAddress(text));
+    for (const yes of ["192.168.1.20", "10.0.0.4:8929", "172.16.0.1", "172.31.9.9", "127.0.0.1", "localhost", "[fd00::5]", "[fe80::1]", "ma.local"]) assert.ok(home(yes), yes);
+    for (const no of ["8.8.8.8", "172.32.0.1", "192.169.1.1", "homeassistant", "example.com", "192.168.1.20.example.com", "[2001:db8::1]"]) assert.ok(!home(no), no);
+    assert.equal(socketOf(readAddress("192.168.1.20")), "ws://192.168.1.20:8927/sendspin");
+    assert.equal(socketOf(readAddress("[fd00::5]:9000")), "ws://[fd00::5]:9000/sendspin");
+    assert.equal(labelOf(readAddress("192.168.1.20:8927")), "192.168.1.20");
 });
 
 test("a TV pass is short, and is not a login", () => {
@@ -110,12 +119,12 @@ test("the whole way through the server", async (t) => {
 
     // A TV gets its pass from the phone of the admin only
     const tv = await (await post("/api/room", { action: "open" })).json();
-    const command = { action: "send", code: tv.code, id: "phone", command: { type: "music", value: true } };
-    assert.equal((await post("/api/room", command)).status, 401);
+    const command = { action: "send", code: tv.code, id: "phone", command: { type: "music", value: { address: "192.168.1.20", pass: "mine" } } };
+    assert.equal((await post("/api/room", command)).status, 200); // a guest sends an address only
     assert.equal((await post("/api/room", command, admin)).status, 200);
     const { commands } = await (await post("/api/room", { action: "wait", ...tv, after: 0 })).json();
-    assert.equal(commands[0].type, "music");
-    const tvCookie = cookieOf(await post("/api/music", { pass: commands[0].value }));
+    assert.deepEqual(commands[0].value, { address: "192.168.1.20", pass: "" });
+    const tvCookie = cookieOf(await post("/api/music", { pass: commands[1].value.pass }));
     assert.match(await upgrade(tvCookie), /101[^]*hello/);
     assert.equal((await post("/api/music", { address: "1.2.3.4" }, tvCookie)).status, 401);
     assert.equal((await post("/api/link", {}, tvCookie)).status, 401);

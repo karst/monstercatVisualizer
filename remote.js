@@ -268,25 +268,52 @@
     });
     document.addEventListener("admin", () => { if (state) showGenre(state.song); showMusic(); });
 
-    // ---- Music Assistant: only when you are logged in as admin on this phone ----
+    // ---- Music Assistant: your own, the TV connects to it ----
 
-    let hasMusic = false; // it was set up in the menu of the visualizer
-    async function checkMusic() {
-        const answer = await fetch("./api/music", { cache: "no-store" }).then((res) => res.json()).catch(() => ({}));
-        hasMusic = Boolean(answer.address);
+    const MUSIC = "musicAddress"; // the same as in the visualizer on this phone
+    let relayAddress = ""; // what the admin filled in for the connection through the server
+    document.addEventListener("admin", async () => {
+        if (!admin.active) return showMusic();
+        relayAddress = (await fetch("./api/music", { cache: "no-store" }).then((res) => res.json()).catch(() => ({}))).address || "";
         showMusic();
-    }
-    function showMusic() {
-        el("music").hidden = !admin.active || !hasMusic;
-        el("music").textContent = state && state.music ? "Stop Music Assistant" : "Play from Music Assistant";
-    }
-    document.addEventListener("admin", checkMusic);
-    el("music").addEventListener("click", () => {
-        const stop = Boolean(state && state.music);
-        send("music", !stop);
-        el("status").textContent = stop ? "Stopping..." : "The TV is connecting to Music Assistant...";
-        el("status").classList.remove("error");
     });
+    function showMusic() {
+        const playing = Boolean(state && state.music);
+        // Many TV browsers cannot reach a device at home. For the admin they go through the server.
+        el("music").hidden = !state || !(playing || state.musicSupported || admin.active);
+        el("music").textContent = playing ? "Stop Music Assistant" : "Play from Music Assistant";
+        if (playing || el("music").hidden) el("musicForm").hidden = true;
+    }
+    async function playMusic(address) {
+        el("status").textContent = "The TV is connecting to Music Assistant. It may ask for permission: choose Allow there.";
+        el("status").classList.remove("error");
+        window.scrollTo({ top: 0, behavior: "smooth" });
+        // Lets the server know the address too, for a TV that cannot connect by itself
+        if (admin.active) await ask("./api/music", { address }).catch(() => {});
+        send("music", { address });
+    }
+    el("music").addEventListener("click", () => {
+        if (state && state.music) {
+            el("status").textContent = "Stopping...";
+            return send("music", null);
+        }
+        if (!el("musicForm").hidden) { el("musicForm").hidden = true; return; }
+        el("musicAddress").value = read(MUSIC) || relayAddress;
+        el("musicForm").hidden = false;
+        if (!el("musicAddress").value) el("musicAddress").focus();
+    });
+    el("musicForm").addEventListener("submit", (event) => {
+        event.preventDefault();
+        try {
+            const address = musicAddress.labelOf(musicAddress.readAddress(el("musicAddress").value));
+            write(MUSIC, address);
+            el("musicForm").hidden = true;
+            playMusic(address);
+        } catch (err) {
+            el("musicHelp").textContent = err.message;
+        }
+    });
+
     admin.refresh();
 
     // ---- Songs ----
