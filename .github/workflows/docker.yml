@@ -43,7 +43,7 @@ jobs:
           docker compose up -d --pull never
           sleep 5
           status() { curl -s -o /dev/null -w '%{http_code}' "http://localhost:8080$1"; }
-          for path in / /visualizer.js /spacebar.js /soda.js /settings.js /cover/mcat.png /upload.html /extension.html /tv /remote /tv.js /remote.js /qrcode.js /embed.gif /embed.mp4 /song-names-extension.zip /links.js /tab-share.js /song-names.js /genre-picker.js /find-genre.js /admin.js /genre-vote.js /api/tracks; do
+          for path in / /visualizer.js /spacebar.js /soda.js /settings.js /cover/mcat.png /upload.html /extension.html /tv /remote /tv.js /remote.js /qrcode.js /music-player.js /sendspin.js /sendspin-licenses.txt /embed.gif /embed.mp4 /song-names-extension.zip /links.js /tab-share.js /song-names.js /genre-picker.js /find-genre.js /admin.js /genre-vote.js /api/tracks; do
             code=$(status "$path"); echo "$code $path"; [ "$code" = 200 ]
           done
           for page in / /tv /remote $(ls *.html | sed 's|^|/|'); do
@@ -56,7 +56,7 @@ jobs:
           curl -sf -H 'Content-Type: application/json' -d '{"action":"open"}' http://localhost:8080/api/room | grep -q '"code"'
           curl -sf -o extension.zip http://localhost:8080/song-names-extension.zip
           unzip -t extension.zip song-names-extension/manifest.json
-          for path in /.env /docker-compose.yml /.git/HEAD /upload-server.js /sources.js /auth.js /genres.js /rooms.js /.admin-key /genre-votes.json /nginx.conf; do
+          for path in /.env /docker-compose.yml /.git/HEAD /upload-server.js /sources.js /auth.js /genres.js /rooms.js /music-assistant.js /music-assistant.json /.admin-key /genre-votes.json /nginx.conf; do
             code=$(status "$path"); echo "$code $path"; [ "$code" = 404 ]
           done
           curl -sf -H 'Content-Type: application/json' -d '{"artist":"A","title":"B","genre":"Trap"}' http://localhost:8080/api/genre
@@ -68,6 +68,9 @@ jobs:
           curl -sf -c jar -H 'Content-Type: application/json' -d '{"password":"ci-only"}' http://localhost:8080/api/admin
           curl -sf -b jar http://localhost:8080/api/admin | grep -q '"admin":true'
           curl -sf http://localhost:8080/api/admin | grep -q '"admin":false'
+          curl -sf -b jar http://localhost:8080/api/music | grep -q '"allowed":true'
+          curl -sf http://localhost:8080/api/music | grep -q '"allowed":false'
+          [ "$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 -H 'Connection: Upgrade' -H 'Upgrade: websocket' -H 'Origin: http://localhost:8080' http://localhost:8080/api/music/stream)" = 403 ]
           [ "$(status '/api/stream?src=https://example.com/song.mp3')" = 400 ]
 
       - name: Show logs on failure

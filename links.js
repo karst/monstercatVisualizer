@@ -241,6 +241,14 @@
 
     // For TV mode (tv.js): plays songs that a phone sends
     window.guestSongs = {
+        /** For music-player.js: puts a song on screen that is already playing somewhere else. */
+        show(entry, search) {
+            guests.add(entry.Audio);
+            song = entry;
+            showSong();
+            switchCover(entry.Cover);
+            if (search) findMissing(entry);
+        },
         play(entry) {
             guests.add(entry.Audio);
             window.playSong(entry);

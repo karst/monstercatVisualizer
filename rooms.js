@@ -13,7 +13,7 @@ const MAX_ROOMS = 500;
 const MAX_WRONG = 20; // wrong codes per visitor in 15 minutes
 const MAX_OPENED = 30; // new rooms per visitor per hour
 const MAX_COMMANDS = 30;
-const COMMANDS = ["play", "song", "link", "toggle", "next", "volume", "seek", "genre", "background"];
+const COMMANDS = ["play", "song", "link", "toggle", "next", "volume", "seek", "genre", "background", "music"];
 
 const fail = (message, status) => Object.assign(new Error(message), { status });
 

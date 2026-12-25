@@ -7,6 +7,7 @@ const { createAuth, loadKey, visitorOf } = require("./auth");
 const { createGenreIndex, songKey } = require("./genres");
 const { withNewGenres } = require("./genre-picker");
 const { createRooms } = require("./rooms");
+const { createMusicAssistant } = require("./music-assistant");
 
 const PORT = Number(process.env.PORT || 3001);
 const VISUALIZER_DIR = process.env.VISUALIZER_DIR || "/app";
@@ -25,6 +26,7 @@ const auth = createAuth({ password: UPLOAD_PASSWORD, key: serverKey });
 const genreIndex = createGenreIndex({ file: path.join(VISUALIZER_DIR, "genre-votes.json"), key: serverKey });
 
 const rooms = createRooms();
+const musicAssistant = createMusicAssistant({ file: path.join(VISUALIZER_DIR, "music-assistant.json") });
 
 function sanitizeSlug(input, fallback = "track") {
     const cleaned = String(input || "")
@@ -406,6 +408,24 @@ async function handleAdmin(req, res) {
 }
 
 // Songs from links. Returns false when the request is for something else.
+/** Playing from Music Assistant: is it allowed, is it set up, does it answer? */
+async function handleMusic(req, res, url) {
+    if (req.method === "GET") {
+        const allowed = auth.mayPlayMusic(req);
+        if (allowed && url.searchParams.has("check")) return sendJson(res, 200, { allowed, ...await musicAssistant.check() });
+        return sendJson(res, 200, { allowed, address: allowed ? musicAssistant.address() : "" });
+    }
+    if (req.method !== "POST") return sendJson(res, 405, { error: "Not allowed" });
+    const body = await readJson(req, 2000);
+    if (body.pass) { // a TV, with the pass that the phone of the admin sent
+        if (!auth.isMusicPass(body.pass)) return sendJson(res, 401, { error: "Ask for Music Assistant on your phone again." });
+        res.setHeader("Set-Cookie", auth.musicCookie(req));
+        return sendJson(res, 200, { allowed: true, address: musicAssistant.address() });
+    }
+    if (!auth.isAdmin(req)) return sendJson(res, 401, { error: "Log in as admin first" });
+    return sendJson(res, 200, { allowed: true, ...await musicAssistant.save(body.address) });
+}
+
 async function handleLinks(req, res, url) {
     if (req.method === "GET" && url.pathname === "/api/stream") {
         await sources.stream(req, res, url.searchParams.get("src"));
@@ -426,8 +446,18 @@ async function handleLinks(req, res, url) {
         const from = req.headers["sec-fetch-site"];
         if (from && from !== "same-origin") return sendJson(res, 403, { error: "Not allowed" }) || true;
         const body = await readJson(req, 300000); // a song can bring its own small cover
+        if (body.action === "send" && body.command && body.command.type === "music") {
+            // Only the admin can let a TV play from Music Assistant
+            if (!auth.isAdmin(req)) return sendJson(res, 401, { error: "Log in as admin first" }) || true;
+            body.command.value = body.command.value ? auth.musicPass() : "";
+        }
         const answer = await rooms.handle(body, visitorOf(req), res); // "close" of the answer means the visitor has left
         if (!res.destroyed) sendJson(res, 200, answer);
+    } else if (url.pathname === "/api/music") {
+        await handleMusic(req, res, url);
+    } else if (req.method === "GET" && url.pathname === "/api/music/cover") {
+        if (!auth.mayPlayMusic(req)) throw Object.assign(new Error("Log in as admin first"), { status: 401 });
+        await musicAssistant.cover(req, res, url.searchParams.get("src"));
     } else if (url.pathname === "/api/admin") {
         await handleAdmin(req, res);
     } else {
@@ -436,7 +466,7 @@ async function handleLinks(req, res, url) {
     return true;
 }
 
-const LINK_PATHS = ["/api/stream", "/api/details", "/api/lookup", "/api/wiki", "/api/link", "/api/admin", "/api/genre", "/api/room"];
+const LINK_PATHS = ["/api/stream", "/api/details", "/api/lookup", "/api/wiki", "/api/link", "/api/admin", "/api/genre", "/api/room", "/api/music", "/api/music/cover"];
 
 const server = http.createServer((req, res) => {
     const reqUrl = new URL(req.url, `http://${req.headers.host || "localhost"}`);
@@ -672,6 +702,15 @@ const server = http.createServer((req, res) => {
             sendJson(res, 500, { error: err.message || "Failed to process upload" });
         }
     });
+});
+
+server.on("upgrade", (req, socket, head) => {
+    const origin = /^https?:\/\/(\[[^\]]+\]|[^:/]+)/.exec(req.headers.origin || "");
+    const host = /^(\[[^\]]+\]|[^:]+)/.exec(req.headers.host || "");
+    const sameSite = origin && host && origin[1].toLowerCase() === host[1].toLowerCase();
+    if (req.url === "/api/music/stream" && sameSite && auth.mayPlayMusic(req)) return musicAssistant.connect(req, socket, head);
+    socket.on("error", () => {});
+    socket.end("HTTP/1.1 403 Forbidden\r\nConnection: close\r\nContent-Length: 0\r\n\r\n");
 });
 
 server.listen(PORT, "127.0.0.1", () => {

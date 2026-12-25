@@ -159,6 +159,7 @@
         }
         rememberLink(song);
         showGenre(song);
+        showMusic();
         showTime();
         markPlaying();
     }
@@ -265,7 +266,27 @@
         el("vote").disabled = false;
         showGenre(state.song);
     });
-    document.addEventListener("admin", () => { if (state) showGenre(state.song); });
+    document.addEventListener("admin", () => { if (state) showGenre(state.song); showMusic(); });
+
+    // ---- Music Assistant: only when you are logged in as admin on this phone ----
+
+    let hasMusic = false; // it was set up in the menu of the visualizer
+    async function checkMusic() {
+        const answer = await fetch("./api/music", { cache: "no-store" }).then((res) => res.json()).catch(() => ({}));
+        hasMusic = Boolean(answer.address);
+        showMusic();
+    }
+    function showMusic() {
+        el("music").hidden = !admin.active || !hasMusic;
+        el("music").textContent = state && state.music ? "Stop Music Assistant" : "Play from Music Assistant";
+    }
+    document.addEventListener("admin", checkMusic);
+    el("music").addEventListener("click", () => {
+        const stop = Boolean(state && state.music);
+        send("music", !stop);
+        el("status").textContent = stop ? "Stopping..." : "The TV is connecting to Music Assistant...";
+        el("status").classList.remove("error");
+    });
     admin.refresh();
 
     // ---- Songs ----

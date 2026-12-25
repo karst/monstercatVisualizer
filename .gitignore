@@ -1,3 +1,4 @@
 .env
 .admin-key
 genre-votes.json*
+music-assistant.json

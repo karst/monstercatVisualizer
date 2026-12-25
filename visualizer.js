@@ -62,6 +62,18 @@ const player = (() => {
             setTimeout(sync, 300);
             startLiveLevel();
         },
+        /** Sound that is made here (music-player.js): played like a normal song. */
+        connectNode(node) {
+            if (live) live.disconnect();
+            live = node;
+            live.connect(volume);
+            live.connect(barsDelay);
+            audioCtx.resume().catch(() => {});
+            setTimeout(sync, 300);
+            startLiveLevel();
+        },
+        /** How long the sound is held back for the bars, in seconds. */
+        get soundDelay() { return soundDelay.delayTime.value; },
         disconnectStream() {
             if (live) live.disconnect();
             live = null;

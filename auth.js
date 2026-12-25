@@ -3,6 +3,8 @@ const crypto = require("crypto");
 const fs = require("fs");
 
 const COOKIE = "mcat_admin";
+const MUSIC_COOKIE = "mcat_music"; // for a TV that may play from Music Assistant, and nothing else
+const PASS_TIME = 10 * 60 * 1000;
 const DAYS = 30;
 const WINDOW = 15 * 60 * 1000;
 const MAX_PER_VISITOR = 5; // wrong passwords in 15 minutes
@@ -38,14 +40,20 @@ function createAuth({ password, key, now = Date.now }) {
     const sign = (text) => crypto.createHmac("sha256", key).update(`${hash(password).toString("hex")}.${text}`).digest("hex");
     let wrong = []; // { visitor, time }
 
-    function isAdmin(req) {
-        if (!password) return false;
+    /** "purpose" keeps one kind of permission from being used as another. */
+    function isSigned(text, purpose) {
+        const match = /^(\d+)\.([0-9a-f]{64})$/.exec(String(text || ""));
+        if (!password || !match || Number(match[1]) < now()) return false;
+        return crypto.timingSafeEqual(Buffer.from(match[2], "hex"), Buffer.from(sign(purpose + match[1]), "hex"));
+    }
+    function hasCookie(req, name, purpose) {
         const from = req.headers["sec-fetch-site"];
         if (from && from !== "same-origin") return false; // another website may not use your login
-        const match = new RegExp(`(?:^|;\\s*)${COOKIE}=(\\d+)\\.([0-9a-f]{64})(?:;|$)`).exec(req.headers.cookie || "");
-        if (!match || Number(match[1]) < now()) return false;
-        return crypto.timingSafeEqual(Buffer.from(match[2], "hex"), Buffer.from(sign(match[1]), "hex"));
+        const match = new RegExp(`(?:^|;\\s*)${name}=([^;]*)`).exec(req.headers.cookie || "");
+        return Boolean(match) && isSigned(match[1], purpose);
     }
+    const isAdmin = (req) => hasCookie(req, COOKIE, "");
+    const mayPlayMusic = (req) => isAdmin(req) || hasCookie(req, MUSIC_COOKIE, "music.");
 
     /** Returns null when the password is right, otherwise { status, error }. */
     function checkPassword(req, given) {
@@ -63,17 +71,23 @@ function createAuth({ password, key, now = Date.now }) {
     /** For everything that changes the shared list: logged in, or the password sent along. */
     const check = (req, given) => (isAdmin(req) ? null : checkPassword(req, given));
 
-    function cookie(req, value, seconds) {
+    function cookie(req, name, path, value, seconds) {
         const secure = /^https:/.test(req.headers.origin || "") ? "; Secure" : "";
-        return `${COOKIE}=${value}; Path=/api; Max-Age=${seconds}; HttpOnly; SameSite=Strict${secure}`;
+        return `${name}=${value}; Path=${path}; Max-Age=${seconds}; HttpOnly; SameSite=Strict${secure}`;
     }
-    function loginCookie(req) {
-        const until = String(now() + DAYS * 86400000);
-        return cookie(req, `${until}.${sign(until)}`, DAYS * 86400);
+    function signed(purpose, time) {
+        const until = String(now() + time);
+        return `${until}.${sign(purpose + until)}`;
     }
-    const logoutCookie = (req) => cookie(req, "", 0);
+    const loginCookie = (req) => cookie(req, COOKIE, "/api", signed("", DAYS * 86400000), DAYS * 86400);
+    const logoutCookie = (req) => cookie(req, COOKIE, "/api", "", 0);
 
-    return { isAdmin, checkPassword, check, loginCookie, logoutCookie };
+    /** The admin hands a TV a pass. It works for a few minutes, and the TV swaps it for a cookie. */
+    const musicPass = () => signed("pass.", PASS_TIME);
+    const isMusicPass = (text) => isSigned(text, "pass.");
+    const musicCookie = (req) => cookie(req, MUSIC_COOKIE, "/api/music", signed("music.", DAYS * 86400000), DAYS * 86400);
+
+    return { isAdmin, mayPlayMusic, checkPassword, check, loginCookie, logoutCookie, musicPass, isMusicPass, musicCookie };
 }
 
 module.exports = { createAuth, loadKey, visitorOf };

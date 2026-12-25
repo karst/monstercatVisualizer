@@ -26,7 +26,7 @@
         <p id="tvMessage" role="status"></p>`);
     el("tvAddress").textContent = `${location.host}/remote`;
 
-    const isRunning = () => !audioEl.paused && player.audioCtx.state === "running";
+    const isRunning = () => (window.liveSource || !audioEl.paused) && player.audioCtx.state === "running";
     let started = false;
     let phones = 0;
     let codeTimer = null;
@@ -63,6 +63,7 @@
         el("tvStart").hidden = true;
         keepAwake();
         tell();
+        musicPlayer.resume().catch((err) => say(err.message));
     }
     const startTimer = setInterval(() => {
         checkStarted();
@@ -182,6 +183,7 @@
             el("outputVolumeSlider").dispatchEvent(new Event("input"));
         },
         seek(value) {
+            if (window.liveSource) return liveSource.seek(number(value));
             if (audioEl.duration > 0) audioEl.currentTime = Math.max(0, Math.min(audioEl.duration - 0.5, number(value)));
         },
         genre(value) {
@@ -197,13 +199,14 @@
             if (!found) throw new Error("This song is no longer in the list.");
             window.playSong(found);
         },
+        music: (value) => musicPlayer.use(String(value || "")),
         song: (value) => window.guestSongs.play(cleanSong(value)),
         link: (value) => window.guestSongs.playLink(String(value))
     };
     async function run(command) {
-        if (command.type === "link") {
-            // Reading a file can take a while; the other buttons keep working
-            actions.link(command.value).catch((err) => say(err.message));
+        if (command.type === "link" || command.type === "music") {
+            // Reading a file or connecting can take a while; the other buttons keep working
+            actions[command.type](command.value).catch((err) => say(err.message));
         } else {
             actions[command.type](command.value);
         }
@@ -229,7 +232,9 @@
             await ask({ action: "state", ...room, state: {
                 // Covers from inside a file are too large to send around
                 song: { Artist, Title, Additional: Additional || "", Genre, Color, Audio, CoverLink, Cover: Cover && Cover.length < 2000 ? Cover : "" },
-                started, playing: !audioEl.paused, time: audioEl.currentTime || 0, duration: audioEl.duration || 0,
+                started, music: musicPlayer.on,
+                ...(window.liveSource ? { playing: liveSource.playing, time: liveSource.time, duration: liveSource.duration }
+                    : { playing: !audioEl.paused, time: audioEl.currentTime || 0, duration: audioEl.duration || 0 }),
                 volume: Number(el("outputVolumeSlider").value), background, message
             } });
         } catch (_) { /* listen() connects again when needed */ }
@@ -238,6 +243,8 @@
     }
     for (const name of ["playing", "pause", "seeked", "loadedmetadata", "ended"]) audioEl.addEventListener(name, tell);
     document.addEventListener("songcolour", tell);
+    document.addEventListener("livesource", tell);
+    document.addEventListener("livevolume", tell);
     document.addEventListener("tracklist", tell);
     el("outputVolumeSlider").addEventListener("input", tell);
     setInterval(tell, 10000);

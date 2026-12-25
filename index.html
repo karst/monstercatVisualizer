@@ -23,6 +23,7 @@
     <script defer src="./tab-share.js"></script>
     <script defer src="./links.js"></script>
     <script defer src="./genre-vote.js"></script>
+    <script defer src="./music-player.js"></script>
     <script defer src="./tv.js"></script>
 </head>
 
@@ -144,6 +145,14 @@
                 <a id="extensionLink" href="./extension.html" target="_blank" rel="noopener" hidden style="font-size: 13px; color: #fff;">Fill in the names by themselves with a small extension</a>
             </div>
 
+            <form id="musicPanel" class="link-panel" hidden>
+                <div class="link-row">
+                    <input id="musicAddress" type="text" placeholder="192.168.1.20" aria-label="Address of Music Assistant" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="200" required />
+                    <button id="musicConnectBtn" type="submit">Connect</button>
+                </div>
+                <div id="musicStatus" class="link-status" role="status"></div>
+            </form>
+
             <form id="adminPanel" class="link-panel" hidden>
                 <div class="link-row">
                     <input id="adminPassword" type="password" placeholder="Admin password" aria-label="Admin password" autocomplete="current-password" required />
@@ -191,6 +200,10 @@
                     <button id="tvBtn" type="button" title="Show the visualizer on a TV, with your phone as the remote"
                         style="padding: 5px 10px; font-size: 13px; font-family: 'Montserrat', sans-serif; font-weight: 400; color: #fff; background: rgba(28, 28, 28, 0.95); border: 1px solid rgba(255, 255, 255, 0.25); border-radius: 6px; cursor: pointer;">
                         TV mode
+                    </button>
+                    <button id="musicBtn" type="button" hidden aria-expanded="false" aria-controls="musicPanel" title="Show the music that plays in Music Assistant (Home Assistant)"
+                        style="padding: 5px 10px; font-size: 13px; font-family: 'Montserrat', sans-serif; font-weight: 400; color: #fff; background: rgba(28, 28, 28, 0.95); border: 1px solid rgba(255, 255, 255, 0.25); border-radius: 6px; cursor: pointer;">
+                        Music Assistant
                     </button>
                     <button id="openUploadBtn" type="button" hidden
                         style="padding: 5px 10px; font-size: 13px; font-family: 'Montserrat', sans-serif; font-weight: 400; color: #fff; background: rgba(28, 28, 28, 0.95); border: 1px solid rgba(255, 255, 255, 0.25); border-radius: 6px; cursor: pointer;">
@@ -301,13 +314,15 @@
 
             function syncPlayPauseLabel() {
                 if (!playPauseBtn || !audioEl) return;
-                playPauseBtn.textContent = audioEl.paused ? "Play" : "Pause";
+                playPauseBtn.textContent = (window.liveSource ? !liveSource.playing : audioEl.paused) ? "Play" : "Pause";
             }
+
+            // The song in the page itself, or the one from Music Assistant
+            const playback = () => (window.liveSource ? { duration: liveSource.duration, currentTime: liveSource.time } : audioEl);
 
             function syncScrubberAndRemaining() {
                 if (!audioEl) return;
-                const dur = audioEl.duration;
-                const cur = audioEl.currentTime;
+                const { duration: dur, currentTime: cur } = playback();
 
                 if (Number.isFinite(dur) && dur > 0) {
                     if (!isScrubbing && scrubberEl) {
@@ -322,7 +337,7 @@
                         scrubberEl.value = "0";
                     }
                     if (timeRemainingEl) {
-                        timeRemainingEl.textContent = tabShare.active ? "Live" : "-0:00";
+                        timeRemainingEl.textContent = tabShare.active || (window.liveSource && liveSource.playing) ? "Live" : "-0:00";
                     }
                 }
             }
@@ -332,6 +347,16 @@
                 syncPlayPauseLabel();
                 syncScrubberAndRemaining();
             });
+
+            document.addEventListener("livesource", () => {
+                if (window.liveSource) selectEl.value = "";
+                randomBtn.firstChild.textContent = window.liveSource ? "Next" : "Shuffle ";
+                randomBtn.querySelector("svg").style.display = window.liveSource ? "none" : "";
+                syncPlayPauseLabel();
+                syncScrubberAndRemaining();
+            });
+            document.addEventListener("livevolume", (e) => applyOutputVolume(e.detail));
+            setInterval(() => { if (window.liveSource) syncScrubberAndRemaining(); }, 500);
 
             function resumeAudioContextIfNeeded() {
                 try {
@@ -349,6 +374,7 @@
             function togglePlayPause() {
                 if (!audioEl) return;
                 resumeAudioContextIfNeeded();
+                if (window.liveSource) return liveSource.toggle();
 
                 if (audioEl.paused) {
                     userPaused = false;
@@ -515,6 +541,7 @@
             if (volumeSliderEl) {
                 volumeSliderEl.addEventListener("input", () => {
                     applyOutputVolume(volumeSliderEl.value);
+                    if (window.liveSource) liveSource.setVolume(currentOutputVolume);
                     showOverlay(true);
                 });
                 volumeSliderEl.addEventListener("change", () => {
@@ -539,9 +566,10 @@
                 scrubberEl.addEventListener("input", () => {
                     isScrubbing = true;
                     const seekTime = Number(scrubberEl.value);
-                    if (Number.isFinite(audioEl.duration) && audioEl.duration > 0 && Number.isFinite(seekTime)) {
+                    const { duration } = playback();
+                    if (Number.isFinite(duration) && duration > 0 && Number.isFinite(seekTime)) {
                         if (timeRemainingEl) {
-                            timeRemainingEl.textContent = formatRemainingTime(audioEl.duration - seekTime);
+                            timeRemainingEl.textContent = formatRemainingTime(duration - seekTime);
                         }
                     }
                     showOverlay(true);
@@ -549,7 +577,8 @@
                 const commitScrub = () => {
                     if (!isScrubbing) return;
                     const seekTime = Number(scrubberEl.value);
-                    if (Number.isFinite(seekTime) && Number.isFinite(audioEl.duration) && audioEl.duration > 0) {
+                    if (window.liveSource) liveSource.seek(seekTime);
+                    else if (Number.isFinite(seekTime) && Number.isFinite(audioEl.duration) && audioEl.duration > 0) {
                         audioEl.currentTime = Math.max(0, Math.min(audioEl.duration, seekTime));
                     }
                     isScrubbing = false;
@@ -623,6 +652,10 @@
             }
 
             const triggerNext = () => {
+                if (window.liveSource) {
+                    liveSource.next();
+                    return showOverlay(true);
+                }
                 userPaused = false;
                 if (typeof getSong === "function") {
                     getSong();
