@@ -113,14 +113,24 @@
         const newCover = entry.Cover !== song.Cover;
         song = { ...song, ...entry, Audio: song.Audio }; // Color and CoverLink are undefined in entry when not used
         el("artist").innerText = song.Artist;
-        el("title").innerText = song.Title;
-        el("additional").innerText = song.Additional || "";
+        const lines = titleLines(song);
+        el("title").innerText = lines.title;
+        el("additional").innerText = lines.additional;
         showCredit(song);
         changeColor(song.Genre, song.Color);
         if (newCover) switchCover(song.Cover);
     }
 
     const searchWeb = (artist, title) => api(`./api/lookup?artist=${encodeURIComponent(artist)}&title=${encodeURIComponent(title)}`);
+
+    /** When the order of artist and title is not certain: the first one that exists on the web, or else null. */
+    async function settleNames(found) {
+        for (const names of [found, ...(found.others || [])]) {
+            const web = names.artist && names.title && await searchWeb(names.artist, names.title).catch(() => null);
+            if (web && (web.cover || web.genres.length)) return names;
+        }
+        return null;
+    }
 
     // For songs that were saved before a cover or a genre was found
     async function findMissing(entry) {
@@ -213,6 +223,7 @@
             entry.Audio = current.audio = tabShare.newId(); // the tab plays another song now
         }
         const newCover = entry.Cover !== song.Cover;
+        entry.Joined = song.Joined;
         song = entry;
         showSong();
         if (newCover) switchCover(entry.Cover);
@@ -224,9 +235,19 @@
 
     /** Shows a song that the browser extension found in the music tab. */
     function showFound(found) {
+        putFound(found);
+        if (!found.others) return;
+        const mine = song.Audio;
+        settleNames(found).then((names) => {
+            // Only when this song is still there, and you did not change the names yourself
+            if (!names || names === found || !song || song.Audio !== mine || song.Artist !== found.artist || song.Title !== found.title) return;
+            putFound({ ...found, ...names });
+        });
+    }
+    function putFound(found) {
         const isVideo = /youtube|soundcloud/.test(found.site) && !/^music\./.test(found.site);
         song = {
-            Artist: found.artist, Title: found.title, Additional: found.additional || false,
+            Artist: found.artist, Title: found.title, Additional: found.additional || false, Joined: true,
             Audio: tabShare.newId(), Cover: found.cover || NO_COVER, Genre: matchGenre(found.genre, knownGenres()) || "Default"
         };
         showSong();
@@ -250,6 +271,7 @@
             if (search) findMissing(entry);
         },
         find: (entry) => findMissing(entry),
+        settleNames,
         play(entry) {
             guests.add(entry.Audio);
             window.playSong(entry);

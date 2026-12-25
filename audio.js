@@ -68,17 +68,18 @@ async function showSong() {
     }
 
 
-    if (song.Additional) {
+    const lines = titleLines(song)
+    if (lines.additional) {
         document.getElementById("artist").style.fontSize = (fontSize < 111 ? fontSize : 93) + "px"
     } else {
         document.getElementById("artist").style.fontSize = (fontSize < 111 ? fontSize : 111) + "px"
     }
 
-    typeIn(document.getElementById("additional"), (song.Additional ? song.Additional : ""), 800, true)
+    typeIn(document.getElementById("additional"), lines.additional, 800, true)
 
     typeIn(document.getElementById("artist"), song.Artist, 800)
     await sleep(100)
-    typeIn(document.getElementById("title"), song.Title, 800)
+    typeIn(document.getElementById("title"), lines.title, 800)
 }
 
 document.getElementById("audio").oncanplaythrough = () => {

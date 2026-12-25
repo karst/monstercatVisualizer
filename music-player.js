@@ -22,6 +22,7 @@
     let on = false;
     let playing = false;
     let shown = "";
+    let shownCover = "";
     let count = 0;
     let volumeTimer = null;
     let route = ""; // the address of the connection: straight to Music Assistant, or RELAY
@@ -55,42 +56,51 @@
         image.src = url;
     });
 
-    /** The cover of Music Assistant when it can be shown, and otherwise one from the web. */
-    async function addCover(cover, search) {
-        const mine = song;
-        const works = await loads(cover);
-        if (song !== mine) return;
-        if (works) {
-            song.Cover = cover;
-            song.CoverLink = undefined;
-            showCredit(song);
-            switchCover(cover);
-            document.dispatchEvent(new Event("livesource"));
-        }
-        if (search) window.guestSongs.find(song);
+    /** The cover of Music Assistant when it can be shown. */
+    async function addCover(cover) {
+        const mine = shown;
+        if (!await loads(cover) || shown !== mine || !on || !song.fromMusic) return;
+        song.Cover = cover;
+        song.CoverLink = undefined;
+        showCredit(song);
+        switchCover(cover);
+        document.dispatchEvent(new Event("livesource"));
+    }
+
+    function put(names, cover) {
+        window.guestSongs.show({
+            Artist: names.artist, Title: names.title, Additional: names.additional || false, Joined: true, Audio: `music:${++count}`,
+            Cover: cover, Genre: "Default", fromMusic: true
+        }, false);
     }
 
     function showSongOf(state) {
         const meta = (state.serverState && state.serverState.metadata) || {};
         const found = meta.title ? tidySong({ title: meta.title, artist: meta.artist || meta.album_artist, site: "music-assistant" })
             : { artist: "Music Assistant", title: "Ready to play", additional: "" };
-        const names = [found.artist, found.title, found.additional].join("|");
+        const key = [meta.artist, meta.title].join("|");
         const cover = coverOf(meta.artwork_url);
-        if (names === shown) {
+        if (key === shown) {
             // The cover can come a moment later than the names
-            if (cover && song && song.fromMusic && song.fromMusic !== cover) {
-                song.fromMusic = cover;
-                addCover(cover, false);
+            if (cover && cover !== shownCover) {
+                shownCover = cover;
+                addCover(cover);
             }
             return;
         }
-        shown = names;
-        const named = Boolean(meta.title);
-        window.guestSongs.show({
-            Artist: found.artist, Title: found.title, Additional: found.additional || false, Audio: `music:${++count}`,
-            Cover: NO_COVER, Genre: "Default", fromMusic: cover || "none"
-        }, named && !cover);
-        if (cover) addCover(cover, named);
+        shown = key;
+        shownCover = cover;
+        put(found, NO_COVER);
+        if (meta.title) complete(found, cover);
+    }
+
+    /** What takes a moment: the cover, the right order of the names, and the genre. */
+    async function complete(found, cover) {
+        const mine = shown;
+        const [names] = await Promise.all([found.others ? window.guestSongs.settleNames(found) : null, cover ? addCover(cover) : null]);
+        if (shown !== mine || !on) return;
+        if (names && names !== found) put(names, song.Cover);
+        window.guestSongs.find(song);
     }
 
     function changed() {
