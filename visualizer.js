@@ -373,17 +373,3 @@ requestAnimationFrame(frame);
 function particleSpeed(percent) {
     animationSpeed = Math.max(0, Math.min(100, percent)) / 100 * 5 + 0.5;
 }
-
-// Skips to the next song when the current one has gone silent for a second
-let silentTicks = 0;
-setInterval(() => {
-    if (audioEl.paused || audioEl.currentTime < 10 || player.audioCtx.state !== "running") {
-        silentTicks = 0;
-        return;
-    }
-    silentTicks = player.samples.some((v) => Math.abs(v) > 1e-4) ? 0 : silentTicks + 1;
-    if (silentTicks > 10) {
-        silentTicks = 0;
-        getSong();
-    }
-}, 100);
