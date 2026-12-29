@@ -6,6 +6,7 @@ const { createSources, resolveLink, linkKey } = require("./sources");
 const { createAuth, loadKey, visitorOf } = require("./auth");
 const { createGenreIndex, songKey } = require("./genres");
 const { withNewGenres } = require("./genre-picker");
+const { cleanMarkers } = require("./genre-markers");
 const { createRooms } = require("./rooms");
 const { createMusicAssistant } = require("./music-assistant");
 
@@ -208,6 +209,13 @@ function formatSongBlock(entry) {
         ? "false"
         : JSON.stringify(entry.Additional);
 
+    const markers = cleanMarkers(entry.Markers);
+    const optional = [
+        ...(entry.Color ? [`        Color: ${JSON.stringify(entry.Color)}`] : []),
+        ...(entry.CoverLink ? [`        CoverLink: ${JSON.stringify(entry.CoverLink)}`] : []),
+        ...(markers.length ? [`        Markers: [\n${markers.map((item) => `            ${JSON.stringify(item)}`).join(",\n")}\n        ]`] : [])
+    ];
+
     return [
         "    {",
         `        Artist: ${JSON.stringify(entry.Artist)},`,
@@ -215,9 +223,7 @@ function formatSongBlock(entry) {
         `        Additional: ${additionalLiteral},`,
         `        Audio: ${JSON.stringify(entry.Audio)},`,
         `        Cover: ${JSON.stringify(entry.Cover)},`,
-        `        Genre: ${JSON.stringify(entry.Genre)}${entry.Color || entry.CoverLink ? "," : ""}`,
-        ...(entry.Color ? [`        Color: ${JSON.stringify(entry.Color)}${entry.CoverLink ? "," : ""}`] : []),
-        ...(entry.CoverLink ? [`        CoverLink: ${JSON.stringify(entry.CoverLink)}`] : []),
+        [`        Genre: ${JSON.stringify(entry.Genre)}`, ...optional].join(",\n"),
         "    },"
     ].join("\n");
 }
@@ -286,7 +292,8 @@ function addLink(body) {
         Cover: cover || (existing && existing.Cover) || "./cover/mcat.png",
         Genre: text("genre") || "Default",
         Color: parseColor(body.color),
-        CoverLink: keepCover ? existing.CoverLink : /^https:\/\/(music|itunes)\.apple\.com\/[^\s"'<>]+$/.test(String(body.coverLink || "")) ? body.coverLink : undefined
+        CoverLink: keepCover ? existing.CoverLink : /^https:\/\/(music|itunes)\.apple\.com\/[^\s"'<>]+$/.test(String(body.coverLink || "")) ? body.coverLink : undefined,
+        Markers: Array.isArray(body.markers) ? cleanMarkers(body.markers) : existing && existing.Markers
     };
     if (existing) noteAdminEdit(existing, entry);
     if (!existing) {
@@ -298,6 +305,26 @@ function addLink(body) {
         .filter((item) => item === existing || linkKey(item.Audio) !== key)
         .map((item) => (item === existing ? entry : item)));
     return { track: entry, updated: true };
+}
+
+/** The admin sets the genre at the start of a song in the shared list, and the markers where it switches. */
+async function handleMarkers(req, res) {
+    if (req.method !== "POST") return sendJson(res, 405, { error: "Not allowed" });
+    const from = req.headers["sec-fetch-site"];
+    if (from && from !== "same-origin") return sendJson(res, 403, { error: "Not allowed" });
+    if (!auth.isAdmin(req)) return sendJson(res, 401, { error: "Log in as admin first" });
+    const body = await readJson(req, 4 * 1024 * 1024);
+    const { raw, settings, songList } = readSettingsData();
+    const songs = songList.filter((item) => item && !item.Info && item.Title);
+    const key = linkKey(String(body.audio || ""));
+    const existing = key && songs.find((item) => linkKey(item.Audio) === key);
+    if (!existing) return sendJson(res, 404, { error: "This song is no longer in the list." });
+    const genre = String(body.genre || "Default");
+    if (!Object.hasOwn(withNewGenres(settings.genreColors || {}), genre)) return sendJson(res, 400, { error: "This genre does not exist" });
+    const entry = { ...existing, Genre: genre, Color: parseColor(body.color), Markers: cleanMarkers(body.markers) };
+    noteAdminEdit(existing, entry);
+    writeSongListToSettingsJs(raw, songs.map((item) => (item === existing ? entry : item)));
+    sendJson(res, 200, { genre, color: entry.Color || "", markers: entry.Markers });
 }
 
 // ---- Genre index ----
@@ -442,6 +469,8 @@ async function handleLinks(req, res, url) {
         else sendJson(res, 200, addLink(body));
     } else if (url.pathname === "/api/genre") {
         await handleGenre(req, res, url);
+    } else if (url.pathname === "/api/markers") {
+        await handleMarkers(req, res);
     } else if (req.method === "POST" && url.pathname === "/api/room") {
         const from = req.headers["sec-fetch-site"];
         if (from && from !== "same-origin") return sendJson(res, 403, { error: "Not allowed" }) || true;
@@ -466,7 +495,7 @@ async function handleLinks(req, res, url) {
     return true;
 }
 
-const LINK_PATHS = ["/api/stream", "/api/details", "/api/lookup", "/api/wiki", "/api/link", "/api/admin", "/api/genre", "/api/room", "/api/music", "/api/music/cover"];
+const LINK_PATHS = ["/api/stream", "/api/details", "/api/lookup", "/api/wiki", "/api/link", "/api/admin", "/api/genre", "/api/markers", "/api/room", "/api/music", "/api/music/cover"];
 
 const server = http.createServer((req, res) => {
     const reqUrl = new URL(req.url, `http://${req.headers.host || "localhost"}`);
@@ -595,7 +624,8 @@ const server = http.createServer((req, res) => {
                     Cover: coverRelPath,
                     Genre: genre,
                     Color: parseColor(fields.color),
-                    CoverLink: coverRelPath === currentTrack.Cover ? currentTrack.CoverLink : undefined
+                    CoverLink: coverRelPath === currentTrack.Cover ? currentTrack.CoverLink : undefined,
+                    Markers: currentTrack.Markers // these are changed in the visualizer itself
                 };
 
                 noteAdminEdit(currentTrack, updatedEntry);

@@ -2,6 +2,7 @@
 // Everything is in the part of the link behind the #, which browsers do not send along: the server never sees or stores it.
 (function (root) {
     "use strict";
+    const { packMarkers, unpackMarkers } = typeof module !== "undefined" && module.exports ? require("./genre-markers.js") : root.genreMarkers;
     const NO_COVER = "./cover/mcat.png";
     const RELAY = "./api/stream?src=";
     const RELAYED = /^https:\/\/((drive|docs)\.google|(www\.)?dropbox)\.com\//; // the same sites as in links.js
@@ -35,6 +36,7 @@
             genre: song.Genre === "Default" ? "" : song.Genre, colour: song.Color,
             cover: isLink(cover) ? cover : cover.startsWith("data:") ? "file" : "", // one from inside the file is too large for a link
             credit: isLink(cover) ? song.CoverLink : "",
+            markers: packMarkers(song.Markers),
             song: source // last, because some apps leave a dot at the end out of the link
         };
         return `#${new URLSearchParams(Object.entries(fields).filter(([, value]) => value))}`;
@@ -47,6 +49,7 @@
         const text = (name) => field(name).slice(0, MAX_TEXT);
         const source = field("song");
         if (!isLink(source) && !isUpload(source)) return null;
+        const markers = unpackMarkers(field("markers"));
         return {
             Artist: text("artist"), Title: text("title") || "Unknown title", Additional: text("additional") || false,
             Audio: RELAYED.test(source) ? RELAY + encodeURIComponent(source) : source,
@@ -54,7 +57,8 @@
             Genre: text("genre") || "Default",
             Color: /^#[0-9a-f]{6}$/i.test(field("colour")) ? field("colour").toUpperCase() : undefined,
             CoverLink: APPLE.test(field("credit")) ? field("credit") : undefined,
-            coverInFile: field("cover") === "file"
+            coverInFile: field("cover") === "file",
+            ...(markers.length ? { Markers: markers } : {})
         };
     }
 
