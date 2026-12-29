@@ -18,6 +18,6 @@ WORKDIR /srv/site
 COPY index.html upload.html edit.html extension.html remote.html style.css ./
 COPY embed/embed.gif embed/embed.mp4 ./
 COPY --from=extension /song-names-extension.zip ./
-COPY visualizer.js spacebar.js soda.js particles.js audio.js links.js tab-share.js song-names.js genre-picker.js find-genre.js genre-vote.js admin.js tv.js remote.js qrcode.js music-address.js music-player.js sendspin.js sendspin-licenses.txt ./
+COPY visualizer.js spacebar.js soda.js particles.js audio.js links.js share-song.js tab-share.js song-names.js genre-picker.js find-genre.js genre-vote.js admin.js tv.js remote.js qrcode.js music-address.js music-player.js sendspin.js sendspin-licenses.txt ./
 COPY bg ./bg
 COPY fonts ./fonts

@@ -1,11 +1,12 @@
 let song = false
 let lastSongs = []
 let loading = false
-getSong()
+if (!window.shareSong?.opening) getSong() // a shared song starts by itself, see share-song.js
 
 
 async function getSong() {
     if (loading) return
+    if (!songList.some((item) => item.Title)) return // nothing to choose from yet
     loading = true
 
     let num = false

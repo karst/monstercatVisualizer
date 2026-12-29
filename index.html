@@ -18,6 +18,7 @@
     <script defer src="./soda.js"></script>
     <script defer src="./visualizer.js"></script>
     <script defer src="./song-names.js"></script>
+    <script defer src="./share-song.js"></script>
     <script defer src="./audio.js"></script>
     <script defer src="./admin.js"></script>
     <script defer src="./tab-share.js"></script>
@@ -97,6 +98,18 @@
                 <button id="editLinkBtn" type="button" hidden title="Change or remove this song from My links"
                     style="padding: 7px 14px; font-size: 16px; font-family: 'Montserrat', sans-serif; font-weight: 400; color: #fff; background: rgba(28, 28, 28, 0.95); border: 1px solid rgba(255, 255, 255, 0.25); border-radius: 6px; cursor: pointer;">
                     Edit
+                </button>
+                <button id="shareSongBtn" type="button" hidden title="Get a link that opens the visualizer with this song"
+                    style="padding: 7px 14px; font-size: 16px; font-family: 'Montserrat', sans-serif; font-weight: 400; color: #fff; background: rgba(28, 28, 28, 0.95); border: 1px solid rgba(255, 255, 255, 0.25); border-radius: 6px; cursor: pointer; white-space: nowrap;">
+                    Share song
+                </button>
+            </div>
+
+            <div id="shareRow" class="share-row" hidden>
+                <span id="shareNote" class="link-status">Sharing also gives access to the song file itself.</span>
+                <button id="saveSongBtn" type="button" hidden title="Keeps this song in this browser"
+                    style="padding: 5px 10px; font-size: 13px; font-family: 'Montserrat', sans-serif; font-weight: 400; color: #fff; background: rgba(28, 28, 28, 0.95); border: 1px solid rgba(255, 255, 255, 0.25); border-radius: 6px; cursor: pointer; white-space: nowrap;">
+                    Save to My links
                 </button>
             </div>
 
@@ -234,6 +247,9 @@
         </div>
     </div>
 
+    <button id="shareStart" type="button" hidden>Click to play</button>
+    <p id="shareMessage" role="status"></p>
+
     <script>
         // Set the background image or solid dark fallback
         if (typeof settings !== "undefined" && settings.background && settings.background.active) {
@@ -246,7 +262,8 @@
         const resize = document.getElementById("resize");
 
         function fitToWindow() {
-            resize.style.scale = (window.innerWidth / 1920);
+            // Not innerWidth: on a phone that grows along with what sticks out of the screen
+            resize.style.scale = (document.documentElement.clientWidth / 1920);
         }
         fitToWindow();
         window.addEventListener("resize", fitToWindow);

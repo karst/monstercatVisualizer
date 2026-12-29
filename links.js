@@ -289,6 +289,28 @@
         }
     };
 
+    // For share-song.js
+    window.songLinks = {
+        fileKey: (audio) => fileKey(audio),
+        isSaved: (audio) => Boolean(savedLink(audio)),
+        save(entry) {
+            remember(entry);
+            showEditButton();
+        },
+        /** Plays a song from someone else, without remembering it. */
+        async playGuest(entry, coverInFile) {
+            guests.add(entry.Audio);
+            window.playSong(entry);
+            if (coverInFile && isRelayed(sourceOf(entry.Audio))) {
+                const found = await api(`./api/details?src=${encodeURIComponent(sourceOf(entry.Audio))}`).catch(() => ({}));
+                const cover = found.cover ? await shrink(found.cover).catch(() => "") : "";
+                if (!isPlaying(entry.Audio)) return;
+                if (cover) updatePlaying(song, { Cover: cover });
+            }
+            findMissing(song);
+        }
+    };
+
     window.linkPanel = {
         showFound,
         close() {
