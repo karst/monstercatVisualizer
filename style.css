@@ -159,3 +159,46 @@
 .tv-small { font-size: 1vw; color: #ddd; }
 
 #tvMessage { position: fixed; left: 2.5vw; bottom: 2.5vw; z-index: 60; margin: 0; font: 400 1.5vw 'Montserrat', sans-serif; color: #fff; text-shadow: 0 0 0.6vw #000; }
+
+/* Upright screens: the visualizer fills the top at 16:9, the menu scrolls below it.
+   index.html moves the menu to the body here. !important overrides its inline styles. */
+@media (orientation: portrait) {
+    body > #trackOverlay {
+        position: fixed !important;
+        inset: 56.25vw 0 0 0 !important;
+        box-sizing: border-box;
+        min-width: 0 !important;
+        max-width: none !important;
+        gap: 16px !important;
+        padding: 16px max(16px, calc((100vw - 720px) / 2)) 32px !important;
+        overflow: hidden auto;
+        overscroll-behavior: contain;
+        background: #0c0c0c !important;
+        border: 0 !important;
+        border-radius: 0 !important;
+        backdrop-filter: none !important;
+    }
+
+    #trackOverlay > * { flex-shrink: 0; }
+
+    /* 16px keeps iPhones from zooming in on a field, 44px is easy to tap */
+    #trackOverlay button,
+    #trackOverlay select,
+    #trackOverlay input:not([type="range"], [type="color"]) {
+        box-sizing: border-box;
+        min-height: 44px;
+        font-size: 16px !important;
+    }
+
+    #trackOverlay input[type="range"] { height: 32px; margin: 0; }
+    #trackOverlay .link-row { flex-wrap: wrap; }
+    #trackOverlay .link-details img { width: 112px; height: 112px; }
+
+    /* Edit and Share song go to the next line before the song name gets too short to read */
+    #trackOverlay > div:has(> #trackSelect) { flex-wrap: wrap; }
+    #trackSelect { flex-basis: 240px !important; }
+
+    /* A shared song (share-song.js): over the visualizer, not over the menu */
+    body > #shareStart { top: 28.125vw; }
+    body > #shareMessage { bottom: calc(100% - 56.25vw + 8px); }
+}

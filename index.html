@@ -3,7 +3,7 @@
 
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=1.0">
     <title>Monstercat Visualizer</title>
     <meta name="theme-color" content="#0197ff">
 
@@ -267,6 +267,16 @@
         }
         fitToWindow();
         window.addEventListener("resize", fitToWindow);
+
+        // On an upright screen the menu sits below the visualizer (style.css), outside the scaled container
+        const portrait = window.matchMedia("(orientation: portrait)");
+
+        function placeMenu() {
+            const parent = portrait.matches ? document.body : resize;
+            parent.append(document.getElementById("trackOverlay"));
+        }
+        placeMenu();
+        portrait.addEventListener("change", placeMenu);
     </script>
 
     <script>
@@ -459,7 +469,7 @@
                 overlayEl.style.pointerEvents = "auto";
                 if (hideTimer) clearTimeout(hideTimer);
 
-                if (resetTimer) {
+                if (resetTimer && !portrait.matches) { // below the visualizer it always stays
                     hideTimer = setTimeout(() => {
                         const activeEl = document.activeElement;
                         if (overlayEl && activeEl && overlayEl.contains(activeEl)) {
@@ -731,6 +741,7 @@
             });
 
             document.addEventListener("mousemove", () => showOverlay(true));
+            portrait.addEventListener("change", () => showOverlay(true));
             if (overlayEl) {
                 overlayEl.addEventListener("mouseenter", () => showOverlay(true));
             }
