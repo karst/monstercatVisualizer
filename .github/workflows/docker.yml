@@ -43,7 +43,7 @@ jobs:
           docker compose up -d --pull never
           sleep 5
           status() { curl -s -o /dev/null -w '%{http_code}' "http://localhost:8080$1"; }
-          for path in / /visualizer.js /spacebar.js /soda.js /settings.js /cover/mcat.png /upload.html /extension.html /tv /remote /tv.js /remote.js /qrcode.js /music-address.js /music-player.js /sendspin.js /sendspin-licenses.txt /embed.gif /embed.mp4 /song-names-extension.zip /links.js /share-song.js /tab-share.js /song-names.js /genre-picker.js /find-genre.js /admin.js /genre-vote.js /api/tracks; do
+          for path in / /visualizer.js /spacebar.js /soda.js /settings.js /cover/mcat.png /upload.html /extension.html /tv /remote /tv.js /remote.js /qrcode.js /music-address.js /music-player.js /sendspin.js /sendspin-licenses.txt /embed.gif /embed.mp4 /song-names-extension.zip /links.js /share-song.js /tab-share.js /song-names.js /genre-picker.js /find-genre.js /admin.js /genre-vote.js /genre-markers.js /marker-editor.js /api/tracks; do
             code=$(status "$path"); echo "$code $path"; [ "$code" = 200 ]
           done
           for page in / /tv /remote $(ls *.html | sed 's|^|/|'); do
@@ -68,6 +68,8 @@ jobs:
           curl -sf -c jar -H 'Content-Type: application/json' -d '{"password":"ci-only"}' http://localhost:8080/api/admin
           curl -sf -b jar http://localhost:8080/api/admin | grep -q '"admin":true'
           curl -sf http://localhost:8080/api/admin | grep -q '"admin":false'
+          curl -sf -b jar -H 'Content-Type: application/json' -d '{"audio":"./audio/test-song.wav","genre":"Trap","markers":[{"Time":45,"Genre":"DNB"}]}' http://localhost:8080/api/markers
+          curl -sf http://localhost:8080/settings.js | grep -q '"Time":45'
           curl -sf -b jar http://localhost:8080/api/music | grep -q '"allowed":true'
           curl -sf http://localhost:8080/api/music | grep -q '"allowed":false'
           [ "$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 -H 'Connection: Upgrade' -H 'Upgrade: websocket' -H 'Origin: http://localhost:8080' http://localhost:8080/api/music/stream)" = 403 ]

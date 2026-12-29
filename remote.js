@@ -140,7 +140,7 @@
         if (!state) return;
 
         const song = state.song;
-        const colour = colourOf(song);
+        const colour = colourOf(state.now || song);
         const [r, g, b] = [1, 3, 5].map((i) => parseInt(colour.slice(i, i + 2), 16));
         document.documentElement.style.setProperty("--colour", colour);
         document.documentElement.style.setProperty("--on-colour", r * 0.299 + g * 0.587 + b * 0.114 > 140 ? "#111" : "#fff");
@@ -247,6 +247,7 @@
         hold("genre");
         state.song.Genre = chosen;
         state.song.Color = "";
+        delete state.now; // until the TV tells it
         sayVote("");
         send("genre", chosen);
         show();

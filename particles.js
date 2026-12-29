@@ -17,7 +17,9 @@ const cloudCanvas = document.createElement('canvas');
 cloudCanvas.width = FIELD_WIDTH * CLOUD_SCALE;
 cloudCanvas.height = FIELD_HEIGHT * CLOUD_SCALE;
 const cloudCtx = cloudCanvas.getContext('2d');
-const cloudSprites = new Map();
+const greySprite = document.createElement('canvas');
+const colorSprite = document.createElement('canvas');
+let colorSpriteColor = '';
 
 // One pre-drawn dot, much cheaper than a circle path per particle
 const DOT_RADIUS = 3;
@@ -32,7 +34,7 @@ let particles = [];
 let lines = [];
 let clouds = [];
 
-let particleColor = '#FFFFFF';
+let particleColor = '#FFFFFF'; // visualizer.js sets it every frame; everything on screen follows
 let animationSpeed = 3;
 
 const baseParticleSpawnInterval = 100;
@@ -65,7 +67,7 @@ function generateCloud() {
         x: -radius * randomBetween(1, 3),
         y: FIELD_HEIGHT * randomBetween(0.4, 0.6),
         radius,
-        sprite: cloudSprite(Math.random() < 0.6 ? '#B0B0B0' : particleColor),
+        grey: Math.random() < 0.6,
         speedX: randomBetween(0.2, 0.7),
         speedY: randomBetween(-0.25, 0.25)
     });
@@ -81,29 +83,23 @@ function generateLine() {
         radius: length, // reach, for the off-screen check
         dx: length * Math.cos(angle),
         dy: length * Math.sin(angle),
-        color: particleColor,
         speedX: speed * Math.cos(angle),
         speedY: speed * Math.sin(angle)
     });
 }
 
 // One pre-drawn blur per colour, instead of a new gradient per cloud per frame
-function cloudSprite(color) {
-    let sprite = cloudSprites.get(color);
-    if (!sprite) {
-        const r = CLOUD_SPRITE_RADIUS;
-        sprite = document.createElement('canvas');
-        sprite.width = sprite.height = r * 2;
-        const spriteCtx = sprite.getContext('2d');
-        const gradient = spriteCtx.createRadialGradient(r, r, r * 0.5, r, r, r);
-        gradient.addColorStop(0, color);
-        gradient.addColorStop(1, 'rgba(255, 255, 255, 0)');
-        spriteCtx.fillStyle = gradient;
-        spriteCtx.fillRect(0, 0, r * 2, r * 2);
-        cloudSprites.set(color, sprite);
-    }
-    return sprite;
+function drawCloudSprite(sprite, color) {
+    const r = CLOUD_SPRITE_RADIUS;
+    sprite.width = sprite.height = r * 2; // also clears it
+    const spriteCtx = sprite.getContext('2d');
+    const gradient = spriteCtx.createRadialGradient(r, r, r * 0.5, r, r, r);
+    gradient.addColorStop(0, color);
+    gradient.addColorStop(1, 'rgba(255, 255, 255, 0)');
+    spriteCtx.fillStyle = gradient;
+    spriteCtx.fillRect(0, 0, r * 2, r * 2);
 }
+drawCloudSprite(greySprite, '#B0B0B0');
 
 function spawn(accumulated, baseInterval, generate) {
     const interval = baseInterval / animationSpeed;
@@ -158,9 +154,10 @@ function drawCloudCanvas() {
     cloudCtx.clearRect(0, 0, cloudCanvas.width, cloudCanvas.height);
     cloudCtx.globalCompositeOperation = 'lighter';
     cloudCtx.globalAlpha = CLOUD_OPACITY;
+    if (colorSpriteColor !== particleColor) drawCloudSprite(colorSprite, colorSpriteColor = particleColor);
     for (const c of clouds) {
         const size = c.radius * 2 * CLOUD_SCALE;
-        cloudCtx.drawImage(c.sprite, (c.x - c.radius) * CLOUD_SCALE, (c.y - c.radius) * CLOUD_SCALE, size, size);
+        cloudCtx.drawImage(c.grey ? greySprite : colorSprite, (c.x - c.radius) * CLOUD_SCALE, (c.y - c.radius) * CLOUD_SCALE, size, size);
     }
 }
 
@@ -209,8 +206,8 @@ function drawField(ctx) {
     ctx.globalAlpha = 1;
 
     ctx.lineWidth = 2;
+    ctx.strokeStyle = particleColor;
     for (const line of lines) {
-        ctx.strokeStyle = line.color;
         ctx.beginPath();
         ctx.moveTo(line.x, line.y);
         ctx.lineTo(line.x + line.dx, line.y + line.dy);

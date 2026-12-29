@@ -104,7 +104,7 @@
         if (!song || song.Audio !== entry.Audio) return; // another song is playing by now
         song = updated;
         showCredit(updated);
-        if ("Genre" in changes) changeColor(updated.Genre, updated.Color);
+        if ("Genre" in changes || "Markers" in changes) changeColor(updated);
         if (changes.Cover) switchCover(changes.Cover);
     }
 
@@ -117,7 +117,7 @@
         el("title").innerText = lines.title;
         el("additional").innerText = lines.additional;
         showCredit(song);
-        changeColor(song.Genre, song.Color);
+        changeColor(song);
         if (newCover) switchCover(song.Cover);
     }
 
@@ -550,11 +550,14 @@
     // For the genre list in the menu (genre-vote.js)
     window.ownLinks = {
         has: isMine,
-        setGenre(genre) {
-            updatePlaying(song, { Genre: genre, Color: undefined });
+        setGenre(genre, colour) {
+            updatePlaying(song, { Genre: genre, Color: colour || undefined });
             if (!current || !isPlaying(current.audio)) return;
-            picker.set(genre);
+            picker.set(genre, colour);
             genreChosen = true;
+        },
+        setMarkers(markers) {
+            updatePlaying(song, { Markers: markers.length ? markers : undefined });
         }
     };
 
@@ -614,6 +617,12 @@
         if (current && current.cover) setCover("");
     });
 
+    /** The genre switches of a song: this panel does not change them, so they have to come along. */
+    function markersOf(audio) {
+        const known = isPlaying(audio) ? song : savedLink(audio) || songList.find((item) => item.Audio && fileKey(item.Audio) === fileKey(audio));
+        return known ? known.Markers : undefined;
+    }
+
     function details() {
         const title = fields.title.value.trim();
         if (!title) {
@@ -632,7 +641,8 @@
             Cover: current.cover || NO_COVER,
             Genre: picker.genre,
             Color: picker.colour || undefined,
-            CoverLink: current.coverLink || undefined
+            CoverLink: current.coverLink || undefined,
+            Markers: markersOf(current.audio)
         };
     }
 
@@ -700,7 +710,7 @@
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({
                     src: current.src, artist: entry.Artist, title: entry.Title,
-                    additional: entry.Additional || "", genre: entry.Genre, color: entry.Color, cover: current.cover, coverLink: current.coverLink
+                    additional: entry.Additional || "", genre: entry.Genre, color: entry.Color, markers: entry.Markers, cover: current.cover, coverLink: current.coverLink
                 })
             });
             const own = savedLink(entry.Audio);

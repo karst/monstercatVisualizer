@@ -126,11 +126,7 @@
         const bokehShape = mask(32, 32, dot);
         const sparkShape = mask(12, 12, dot);
 
-        let color = null; // 0-1, on its way to the colour of the song
-        let from = null;
-        let to = null;
-        let fade = 1;
-        let wanted = "";
+        let color = null; // 0-1
 
         let size = 0;
         let sideShape, image, pixels, words, firstRow;
@@ -154,16 +150,8 @@
             tinted = "";
         }
 
-        function updateColor(css, dt) {
-            if (css !== wanted) {
-                wanted = css;
-                to = parseColor(css).map((v) => v / 255);
-                from = color || to;
-                fade = color ? 0 : 1;
-                color = from;
-            }
-            if (fade < 1) fade = Math.min(1, fade + dt);
-            color = from.map((v, c) => v + (to[c] - v) * fade);
+        function updateColor(value) {
+            color = value.map((v) => v / 255);
             const key = rgb(color);
             if (tinted === key) return;
             tinted = key;
@@ -262,12 +250,12 @@
             }
         }
 
-        /** Draws the whole background. css: the colour of the song. bands: FL-style band levels, for the bass. */
-        function draw(ctx, dt, css, bands) {
+        /** Draws the whole background. value: the colour of the song now, [r, g, b]. bands: FL-style band levels, for the bass. */
+        function draw(ctx, dt, value, bands) {
             const { width, height } = ctx.canvas;
             resize(ctx, width, height);
             scene.update(dt, bands);
-            updateColor(css, dt);
+            updateColor(value);
             const unit = height / (2 * HALF_H);
             const middleX = width / 2;
             const middleY = height / 2;

@@ -42,6 +42,12 @@
         if (song.Color) options.push(new Option("Custom colour", CUSTOM));
         select.replaceChildren(...options);
         select.value = song.Color ? CUSTOM : genres.includes(song.Genre) ? song.Genre : "Default";
+        // After a marker (marker-editor.js) the song goes on in another genre; the list stays about the song itself
+        const current = currentGenre();
+        const now = el("genreNow");
+        now.hidden = current === song;
+        now.textContent = `Now: ${current.Color ? "custom colour" : current.Genre === "Default" ? "not set" : current.Genre}`;
+        now.style.setProperty("--colour", colorOf(current));
         unlockBtn.hidden = !(admin.active && info && info.locked && !song.Color);
         if (shownFor !== song.Audio) {
             shownFor = song.Audio;
@@ -93,7 +99,7 @@
         else picked.set(song.Audio, { ...first, genre });
         song.Genre = genre;
         song.Color = undefined;
-        changeColor(genre); // also calls show()
+        changeColor(song); // also calls show()
         if (!picked.has(song.Audio)) say("");
         else if (isFixed(song) && !admin.active) say("Only you see this. The admin chose the genre of this song.");
         else say("Only you see this now.");
@@ -151,7 +157,7 @@
             song.Genre = fresh.Genre;
             song.Color = fresh.Color;
             shownFor = null; // the votes are different now too
-            changeColor(song.Genre, song.Color);
+            changeColor(song);
         }
     });
     document.addEventListener("songcolour", show);

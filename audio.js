@@ -48,7 +48,7 @@ async function play() {
 
 /** Puts the colour and the names of the current song on screen. */
 async function showSong() {
-    changeColor(song.Genre, song.Color)
+    changeColor(song)
 
     showCredit(song)
 

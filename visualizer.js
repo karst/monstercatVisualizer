@@ -217,9 +217,6 @@ const BARS_BOTTOM = 543;
 const SHADOW_PAD = 12;
 
 let barColor = [255, 255, 255];
-let barFrom = barColor;
-let barTo = barColor;
-let barFade = 1;
 
 // Soft shadow behind a bar, drawn once and stretched to the bar's length
 const shadowSprite = document.createElement("canvas");
@@ -247,11 +244,7 @@ function drawBarShadow(ctx, x, length) {
 
 const lengths = new Float64Array(BARS);
 
-function drawBars(ctx, levels, dt) {
-    if (barFade < 1) {
-        barFade = Math.min(1, barFade + dt);
-        barColor = barFrom.map((v, i) => v + (barTo[i] - v) * barFade);
-    }
+function drawBars(ctx, levels) {
     // Even bars are the 32 points, odd bars the average of their neighbours
     for (let i = 0; i < BARS; i++) {
         const x = i >> 1;
@@ -271,19 +264,66 @@ function parseColor(color) {
     return Array.from(probe.getImageData(0, 0, 1, 1).data.slice(0, 3));
 }
 
-/** Uses the colour of a genre, or the song's own colour when it has one. */
-function changeColor(genre, custom) {
-    const own = parseHex(custom);
-    const color = own || (settings.genreColors && (settings.genreColors[genre] || settings.genreColors.Default));
-    if (!color) return;
-    particleColor = color;
-    fillField(); // only does something for the first song: the stars start in its colour
-    if (own || settings.genreColorsActive) {
-        barFrom = barColor;
-        barTo = parseColor(color);
-        barFade = 0;
-    }
+const { markerAt, mixAt } = window.genreMarkers;
+const CHANGE_SECONDS = 1; // for a change by hand, or a genre that was found while the song plays
+let fieldColor = [255, 255, 255]; // of the stars and the soda
+let colored = { Audio: null, markers: [], bars: [barColor], field: [fieldColor] }; // the song that gives the colour
+let shownMarker = -1;
+let changeFrom = null; // { bars, field }: the colours before that change
+let changeTime = 0;
+
+const mixColors = (a, b, mix) => (mix <= 0 ? a : mix >= 1 ? b : a.map((v, i) => v + (b[i] - v) * mix));
+
+/** The colour of a genre, or its own colour when it has one. Works for a song and for a marker. */
+function colorOf(item) {
+    const genres = settings.genreColors || {};
+    return parseHex(item.Color) || (Object.hasOwn(genres, item.Genre) ? genres[item.Genre] : genres.Default) || "#FFFFFF";
+}
+
+/** What you hear right now, in seconds: the sound comes a little later than the player says. */
+function heardTime() {
+    const time = audioEl.currentTime || 0;
+    if (audioEl.paused) return time;
+    return Math.max(0, time - player.soundDelay - (player.audioCtx.outputLatency || player.audioCtx.baseLatency || 0));
+}
+
+/** Uses the colours of a song and its markers. A new song starts in its own colour at once, a change by hand fades. */
+function changeColor(item) {
+    const isNew = colored.Audio !== item.Audio;
+    const markers = item.Markers || [];
+    const stops = [item, ...markers];
+    const field = stops.map((stop) => parseColor(colorOf(stop)));
+    colored = {
+        Audio: item.Audio, markers, field,
+        bars: stops.map((stop, i) => (settings.genreColorsActive || parseHex(stop.Color) ? field[i] : [255, 255, 255]))
+    };
+    changeFrom = isNew ? null : { bars: barColor, field: fieldColor };
+    changeTime = 0;
+    shownMarker = markerAt(markers, isNew ? 0 : heardTime());
+    fillField(); // only does something for the first song
     document.dispatchEvent(new Event("songcolour")); // the menu shows the genre
+}
+
+/** The song itself, or the marker that has been reached: what gives the colour now. */
+const currentGenre = () => colored.markers[shownMarker] || song;
+
+function updateColors(dt) {
+    const time = heardTime();
+    const { from, to, mix } = mixAt(colored.markers, time);
+    const at = (colors) => mixColors(colors[from + 1], colors[to + 1], mix);
+    barColor = at(colored.bars);
+    fieldColor = at(colored.field);
+    if (changeFrom) {
+        changeTime += dt / CHANGE_SECONDS;
+        barColor = mixColors(changeFrom.bars, barColor, changeTime);
+        fieldColor = mixColors(changeFrom.field, fieldColor, changeTime);
+        if (changeTime >= 1) changeFrom = null;
+    }
+    particleColor = `rgb(${fieldColor.map(Math.round).join(",")})`;
+    if (from !== shownMarker) {
+        shownMarker = from;
+        document.dispatchEvent(new Event("songcolour"));
+    }
 }
 
 // ---- Stage and loop ----
@@ -345,6 +385,7 @@ function frame(now) {
     watchSpeed(dt);
 
     const levels = readLevels(dt);
+    updateColors(dt);
     particleSpeed(player.spaceBar.kick() * 100);
 
     const { width, height } = stage;
@@ -353,7 +394,7 @@ function frame(now) {
 
     if (background === "soda") {
         soda = soda || Soda.createSoda();
-        soda.draw(stageCtx, dt, particleColor, player.spaceBar.bands());
+        soda.draw(stageCtx, dt, fieldColor, player.spaceBar.bands());
     } else if (settings.particles) {
         // Capped, so returning to a background tab does not spawn a burst
         updateField(Math.min(dt * 1000, 100));
@@ -366,7 +407,7 @@ function frame(now) {
     }
 
     stageCtx.setTransform(width / 1920, 0, 0, width / 1920, 0, 0);
-    drawBars(stageCtx, levels, dt);
+    drawBars(stageCtx, levels);
 }
 requestAnimationFrame(frame);
 
