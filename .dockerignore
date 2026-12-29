@@ -21,6 +21,8 @@
 !tab-share.js
 !song-names.js
 !genre-picker.js
+!genre-markers.js
+!marker-editor.js
 !find-genre.js
 !admin.js
 !genre-vote.js
