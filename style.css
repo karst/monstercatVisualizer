@@ -118,6 +118,11 @@
 #genreNow { font: 400 13px 'Montserrat', sans-serif; color: #ddd; white-space: nowrap; }
 #genreNow::before { content: ""; display: inline-block; width: 10px; height: 10px; margin-right: 6px; border-radius: 50%; background: var(--colour); }
 #genreNow[hidden], #markerPanel[hidden] { display: none; }
+#markerBtn svg { margin-left: 4px; vertical-align: -1px; transition: transform 0.2s ease; }
+#markerBtn[aria-expanded="true"] svg { transform: rotate(180deg); }
+#markerPanel { box-sizing: border-box; padding: 10px; background: rgba(255, 255, 255, 0.05); border-radius: 8px; animation: drawer 0.2s ease; }
+@keyframes drawer { from { opacity: 0; transform: translateY(-8px); } }
+@media (prefers-reduced-motion: reduce) { #markerPanel { animation: none; } #markerBtn svg { transition: none; } }
 #markerList { display: flex; flex-direction: column; gap: 6px; max-height: 264px; overflow: hidden auto; }
 .marker-row { display: grid; grid-template-columns: 38px 88px minmax(0, 1fr) 76px 38px; gap: 6px; align-items: start; padding-left: 6px; border-left: 3px solid transparent; }
 .marker-row.now { border-left-color: var(--colour); }

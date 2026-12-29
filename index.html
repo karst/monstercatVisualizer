@@ -115,7 +115,7 @@
                 </button>
             </div>
 
-            <div style="display: flex; align-items: center; gap: 10px; width: 100%;">
+            <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 10px; width: 100%;">
                 <label for="genreSelect"
                     style="font-size: 16px; font-family: 'Montserrat', sans-serif; font-weight: 400; color: #ddd; white-space: nowrap;">
                     Genre:
@@ -123,16 +123,30 @@
                 <select id="genreSelect" title="Try the song in the colour of another genre"
                     style="flex: none; max-width: 190px; padding: 6px 10px; font-size: 15px; font-family: 'Montserrat', sans-serif; font-weight: 400; color: #fff; background: rgba(28, 28, 28, 0.95); border: 1px solid rgba(255, 255, 255, 0.25); border-radius: 6px;">
                 </select>
+                <button id="markerBtn" type="button" hidden aria-expanded="false" aria-controls="markerPanel" title="Let this song switch to the colour of another genre at certain moments"
+                    style="padding: 6px 10px; font-size: 13px; font-family: 'Montserrat', sans-serif; font-weight: 400; color: #fff; background: rgba(28, 28, 28, 0.95); border: 1px solid rgba(255, 255, 255, 0.25); border-radius: 6px; cursor: pointer; white-space: nowrap;">
+                    <span id="markerBtnLabel">Switches</span>
+                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 9 7 7 7-7"></path></svg>
+                </button>
                 <span id="genreNow" hidden></span>
                 <button id="genreVoteBtn" type="button" hidden title="Three matching votes change the genre for everyone"
                     style="padding: 5px 10px; font-size: 13px; font-family: 'Montserrat', sans-serif; font-weight: 400; color: #fff; background: rgba(28, 28, 28, 0.95); border: 1px solid rgba(255, 255, 255, 0.25); border-radius: 6px; cursor: pointer; white-space: nowrap;">
                     Place vote
                 </button>
-                <span id="genreStatus" class="link-status" role="status" hidden style="flex: 1; font-family: 'Montserrat', sans-serif;"></span>
+                <span id="genreStatus" class="link-status" role="status" hidden style="flex: 1 1 180px; font-family: 'Montserrat', sans-serif;"></span>
                 <button id="genreUnlockBtn" type="button" hidden title="Let visitors vote on the genre of this song again"
                     style="padding: 5px 10px; font-size: 13px; font-family: 'Montserrat', sans-serif; font-weight: 400; color: #fff; background: rgba(28, 28, 28, 0.95); border: 1px solid rgba(255, 255, 255, 0.25); border-radius: 6px; cursor: pointer; white-space: nowrap;">
                     Allow votes
                 </button>
+            </div>
+
+            <div id="markerPanel" class="link-panel" hidden>
+                <div id="markerList" role="group" aria-label="Genre switches"></div>
+                <div class="link-row">
+                    <button id="markerAddBtn" type="button">+ Add at 0:00.0</button>
+                    <button id="markerSaveBtn" type="button" hidden>Save for everyone</button>
+                </div>
+                <div id="markerStatus" class="link-status" role="status"></div>
             </div>
 
             <div id="linkPanel" class="link-panel" hidden>
@@ -160,15 +174,6 @@
                 </div>
                 <div id="linkStatus" class="link-status" role="status"></div>
                 <a id="extensionLink" href="./extension.html" target="_blank" rel="noopener" hidden style="font-size: 13px; color: #fff;">Fill in the names by themselves with a small extension</a>
-            </div>
-
-            <div id="markerPanel" class="link-panel" hidden>
-                <div id="markerList" role="group" aria-label="Genre switches"></div>
-                <div class="link-row">
-                    <button id="markerAddBtn" type="button">+ Add at 0:00.0</button>
-                    <button id="markerSaveBtn" type="button" hidden>Save for everyone</button>
-                </div>
-                <div id="markerStatus" class="link-status" role="status"></div>
             </div>
 
             <form id="musicPanel" class="link-panel" hidden>
@@ -216,10 +221,6 @@
                     <button id="openLinkBtn" type="button" aria-expanded="false" aria-controls="linkPanel"
                         style="padding: 5px 10px; font-size: 13px; font-family: 'Montserrat', sans-serif; font-weight: 400; color: #fff; background: rgba(28, 28, 28, 0.95); border: 1px solid rgba(255, 255, 255, 0.25); border-radius: 6px; cursor: pointer;">
                         Play from link
-                    </button>
-                    <button id="markerBtn" type="button" hidden aria-expanded="false" aria-controls="markerPanel" title="Let this song switch to the colour of another genre at certain moments"
-                        style="padding: 5px 10px; font-size: 13px; font-family: 'Montserrat', sans-serif; font-weight: 400; color: #fff; background: rgba(28, 28, 28, 0.95); border: 1px solid rgba(255, 255, 255, 0.25); border-radius: 6px; cursor: pointer;">
-                        Genre switches
                     </button>
                     <button id="shareTabBtn" type="button" hidden title="Visualize the sound of another browser tab, such as Spotify or YouTube"
                         style="padding: 5px 10px; font-size: 13px; font-family: 'Montserrat', sans-serif; font-weight: 400; color: #fff; background: rgba(28, 28, 28, 0.95); border: 1px solid rgba(255, 255, 255, 0.25); border-radius: 6px; cursor: pointer;">

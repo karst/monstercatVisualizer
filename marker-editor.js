@@ -205,6 +205,8 @@
     }
 
     function drawTicks() {
+        const count = markersOf(song).length;
+        el("markerBtnLabel").textContent = count ? `Switches (${count})` : "Switches";
         const duration = audioEl.duration;
         const markers = song && !isLive() && duration > 0 ? markersOf(song).filter((item) => item.Time <= duration) : [];
         el("markerTicks").replaceChildren(...markers.map((item) => {
