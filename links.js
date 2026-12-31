@@ -110,7 +110,7 @@
         if (!song || song.Audio !== entry.Audio) return; // another song is playing by now
         song = updated;
         showCredit(updated);
-        if ("Genre" in changes || "Markers" in changes) changeColor(updated);
+        if (["Genre", "Markers", "Songs", "Mix"].some((name) => name in changes)) changeColor(updated);
         if (changes.Cover) switchCover(changes.Cover);
     }
 
@@ -118,8 +118,10 @@
     function showOnScreen(entry) {
         const newCover = entry.Cover !== song.Cover;
         song = { ...song, ...entry, Audio: song.Audio }; // Color and CoverLink are undefined in entry when not used
-        el("artist").innerText = song.Artist;
-        const lines = titleLines(song);
+        const item = screenSong(); // in a mix: the song that you hear
+        screenNames.shown = namesKey(item);
+        el("artist").innerText = item.Artist;
+        const lines = titleLines(item);
         el("title").innerText = lines.title;
         el("additional").innerText = lines.additional;
         showCredit(song);
@@ -380,7 +382,7 @@
         lookupTimer = coverTimer = null;
         current = null;
         touched = false;
-        for (const id of ["linkDetails", "linkCoverRow", "linkOwnActions"]) el(id).hidden = true;
+        for (const id of ["linkDetails", "linkCoverRow", "linkMixRow", "linkOwnActions"]) el(id).hidden = true;
         el("linkUrl").value = "";
     }
 
@@ -554,6 +556,7 @@
         showOwnButtons();
         el("linkShareBtn").hidden = !admin.active;
         shareLabel(songList.some((item) => item.Audio && fileKey(item.Audio) === fileKey(src)));
+        guessMix(known);
         lookup();
         if (found.artist) hint();
         else status(isTab() ? "Fill in the names, then press Show." : "Fill in the artist, then press Play.");
@@ -577,6 +580,9 @@
         },
         setMarkers(markers) {
             updatePlaying(song, { Markers: markers.length ? markers : undefined });
+        },
+        setSongs(songs) {
+            updatePlaying(song, { Songs: songs.length ? songs : undefined });
         }
     };
 
@@ -636,10 +642,35 @@
         if (current && current.cover) setCover("");
     });
 
-    /** The genre switches of a song: this panel does not change them, so they have to come along. */
-    function markersOf(audio) {
+    // "This is a mix" follows the length of the song, until you choose
+    let mixChosen = false;
+    function guessMix(known) {
+        const target = current;
+        mixChosen = Boolean(known && typeof known.Mix === "boolean");
+        el("linkMixRow").hidden = isTab();
+        el("linkMix").checked = window.mixSongs.isMix(known, isPlaying(target.audio) ? audioEl.duration : NaN);
+        if (mixChosen || isTab() || isPlaying(target.audio)) return;
+        const probe = new Audio();
+        probe.preload = "metadata";
+        probe.onloadedmetadata = () => {
+            if (target === current && !mixChosen) el("linkMix").checked = window.mixSongs.isMix(known, probe.duration);
+            probe.removeAttribute("src");
+            probe.load();
+        };
+        probe.src = target.audio;
+    }
+    audioEl.addEventListener("durationchange", () => {
+        if (current && !mixChosen && !isTab() && isPlaying(current.audio)) el("linkMix").checked = window.mixSongs.isMix(song, audioEl.duration);
+    });
+    el("linkMix").addEventListener("change", () => {
+        mixChosen = true;
+        if (current && isPlaying(current.audio) && isMine(current.audio)) updatePlaying(song, { Mix: el("linkMix").checked });
+    });
+
+    /** The genre switches and the songs in a mix: this panel does not change them, so they have to come along. */
+    function keptParts(audio) {
         const known = isPlaying(audio) ? song : savedLink(audio) || songList.find((item) => item.Audio && fileKey(item.Audio) === fileKey(audio));
-        return known ? known.Markers : undefined;
+        return known ? { Markers: known.Markers, Songs: known.Songs, Mix: known.Mix } : {};
     }
 
     function details() {
@@ -661,7 +692,8 @@
             Genre: picker.genre,
             Color: picker.colour || undefined,
             CoverLink: current.coverLink || undefined,
-            Markers: markersOf(current.audio)
+            ...keptParts(current.audio),
+            ...(mixChosen ? { Mix: el("linkMix").checked } : {})
         };
     }
 
@@ -730,7 +762,7 @@
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({
                     src: current.src, artist: entry.Artist, title: entry.Title,
-                    additional: entry.Additional || "", genre: entry.Genre, color: entry.Color, markers: entry.Markers, cover: current.cover, coverLink: current.coverLink
+                    additional: entry.Additional || "", genre: entry.Genre, color: entry.Color, markers: entry.Markers, mix: entry.Mix, songs: entry.Songs, cover: current.cover, coverLink: current.coverLink
                 })
             });
             const own = savedLink(entry.Audio);

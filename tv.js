@@ -172,7 +172,9 @@
             Genre: data.Genre in settings.genreColors ? data.Genre : "Default",
             Color: parseHex(data.Color) || undefined,
             CoverLink: /^https:\/\//.test(data.CoverLink) ? data.CoverLink : undefined,
-            Markers: genreMarkers.cleanMarkers(data.Markers)
+            Markers: genreMarkers.cleanMarkers(data.Markers),
+            Mix: typeof data.Mix === "boolean" ? data.Mix : undefined,
+            Songs: mixSongs.cleanSongs(data.Songs)
         };
     }
 
@@ -229,12 +231,14 @@
         if (telling) { again = true; return; }
         telling = true;
         const now = currentGenre() || {};
+        const track = song && !window.liveSource && !tabShare.active && screenSong();
         const { Artist = "", Title = "", Additional = "", Genre = "Default", Color = "", Cover = "", Audio = "", CoverLink = "" } = song || {};
         try {
             await ask({ action: "state", ...room, state: {
                 // Covers from inside a file are too large to send around
                 song: { Artist, Title, Additional: Additional || "", Genre, Color, Audio, CoverLink, Cover: Cover && Cover.length < 2000 ? Cover : "" },
                 now: { Genre: now.Genre, Color: now.Color }, // after a genre switch in the song
+                ...(track && track !== song ? { track: { ...track, Cover: track.Cover && track.Cover.length < 2000 ? track.Cover : "" } } : {}), // the song in a mix
                 started, music: musicPlayer.on, musicSupported: musicPlayer.supported,
                 ...(window.liveSource ? { playing: liveSource.playing, time: liveSource.time, duration: liveSource.duration }
                     : { playing: !audioEl.paused, time: audioEl.currentTime || 0, duration: audioEl.duration || 0 }),
@@ -246,6 +250,7 @@
     }
     for (const name of ["playing", "pause", "seeked", "loadedmetadata", "ended"]) audioEl.addEventListener(name, tell);
     document.addEventListener("songcolour", tell);
+    document.addEventListener("mixsong", tell);
     document.addEventListener("livesource", tell);
     document.addEventListener("livevolume", tell);
     document.addEventListener("tracklist", tell);

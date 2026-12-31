@@ -43,7 +43,7 @@ jobs:
           docker compose up -d --pull never
           sleep 5
           status() { curl -s -o /dev/null -w '%{http_code}' "http://localhost:8080$1"; }
-          for path in / /visualizer.js /spacebar.js /soda.js /settings.js /cover/mcat.png /upload.html /extension.html /tv /remote /tv.js /remote.js /qrcode.js /music-address.js /music-player.js /sendspin.js /sendspin-licenses.txt /embed.gif /embed.mp4 /song-names-extension.zip /links.js /share-song.js /tab-share.js /song-names.js /genre-picker.js /find-genre.js /admin.js /genre-vote.js /genre-markers.js /marker-editor.js /api/tracks; do
+          for path in / /visualizer.js /spacebar.js /soda.js /settings.js /cover/mcat.png /upload.html /extension.html /tv /remote /tv.js /remote.js /qrcode.js /music-address.js /music-player.js /sendspin.js /sendspin-licenses.txt /embed.gif /embed.mp4 /song-names-extension.zip /links.js /share-song.js /tab-share.js /song-names.js /genre-picker.js /find-genre.js /admin.js /genre-vote.js /genre-markers.js /marker-editor.js /mix-songs.js /mix-lookup.js /mix-player.js /mix-editor.js /api/tracks; do
             code=$(status "$path"); echo "$code $path"; [ "$code" = 200 ]
           done
           for page in / /tv /remote $(ls *.html | sed 's|^|/|'); do
@@ -56,7 +56,7 @@ jobs:
           curl -sf -H 'Content-Type: application/json' -d '{"action":"open"}' http://localhost:8080/api/room | grep -q '"code"'
           curl -sf -o extension.zip http://localhost:8080/song-names-extension.zip
           unzip -t extension.zip song-names-extension/manifest.json
-          for path in /.env /docker-compose.yml /.git/HEAD /upload-server.js /sources.js /auth.js /genres.js /rooms.js /music-assistant.js /music-assistant.json /.admin-key /genre-votes.json /nginx.conf; do
+          for path in /.env /docker-compose.yml /.git/HEAD /upload-server.js /sources.js /auth.js /genres.js /rooms.js /uploads.js /music-assistant.js /music-assistant.json /.admin-key /genre-votes.json /nginx.conf; do
             code=$(status "$path"); echo "$code $path"; [ "$code" = 404 ]
           done
           curl -sf -H 'Content-Type: application/json' -d '{"artist":"A","title":"B","genre":"Trap"}' http://localhost:8080/api/genre
@@ -70,6 +70,13 @@ jobs:
           curl -sf http://localhost:8080/api/admin | grep -q '"admin":false'
           curl -sf -b jar -H 'Content-Type: application/json' -d '{"audio":"./audio/test-song.wav","genre":"Trap","markers":[{"Time":45,"Genre":"DNB"}]}' http://localhost:8080/api/markers
           curl -sf http://localhost:8080/settings.js | grep -q '"Time":45'
+          id=0123456789abcdef0123456789abcdef
+          curl -sf -b jar --data-binary @song.wav "http://localhost:8080/api/upload-part?id=$id&offset=0" | grep -q '"size":50000'
+          curl -sf -b jar --data-binary @song.wav "http://localhost:8080/api/upload-part?id=$id&offset=50000" | grep -q '"size":100000'
+          [ "$(status /.uploads/$id)" = 404 ]
+          curl -sf -b jar -F artist=Test -F title=Mix -F mix=yes -F uploadId=$id -F songFileName=mix.wav -F songFileSize=100000 http://localhost:8080/api/upload
+          [ "$(status /audio/test-mix.wav)" = 200 ]
+          curl -sf http://localhost:8080/settings.js | grep -q 'Mix: true'
           curl -sf -b jar http://localhost:8080/api/music | grep -q '"allowed":true'
           curl -sf http://localhost:8080/api/music | grep -q '"allowed":false'
           [ "$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 -H 'Connection: Upgrade' -H 'Upgrade: websocket' -H 'Origin: http://localhost:8080' http://localhost:8080/api/music/stream)" = 403 ]

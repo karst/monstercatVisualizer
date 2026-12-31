@@ -332,6 +332,7 @@ function parseColor(color) {
 }
 
 const { markerAt, mixAt } = window.genreMarkers;
+const { allMarkers } = window.mixSongs;
 const CHANGE_SECONDS = 1; // for a change by hand, or a genre that was found while the song plays
 let fieldColor = [255, 255, 255, 0]; // of the stars and the soda
 let colored = { Audio: null, markers: [], bars: [barColor], field: [fieldColor] }; // the song that gives the colour
@@ -357,7 +358,7 @@ function heardTime() {
 /** Uses the colours of a song and its markers. A new song starts in its own colour at once, a change by hand fades. */
 function changeColor(item) {
     const isNew = colored.Audio !== item.Audio;
-    const markers = item.Markers || [];
+    const markers = allMarkers(item); // also those of the songs in a mix
     const stops = [item, ...markers];
     const field = stops.map((stop) => (Object.hasOwn(WHEELS, stop.Genre) && !parseHex(stop.Color) ? WHEELS[stop.Genre] : [...parseColor(colorOf(stop)), 0]));
     colored = {
@@ -371,6 +372,7 @@ function changeColor(item) {
     document.dispatchEvent(new Event("songcolour")); // the menu shows the genre
 }
 
+const hasSwitches = () => colored.markers.length > 0;
 /** The song itself, or the marker that has been reached: what gives the colour now. */
 const currentGenre = () => colored.markers[shownMarker] || song;
 

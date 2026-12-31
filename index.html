@@ -14,6 +14,8 @@
     <script defer src="./genre-picker.js"></script>
     <script defer src="./find-genre.js"></script>
     <script defer src="./genre-markers.js"></script>
+    <script defer src="./mix-songs.js"></script>
+    <script defer src="./mix-lookup.js"></script>
     <script defer src="./particles.js"></script>
     <script defer src="./spacebar.js"></script>
     <script defer src="./soda.js"></script>
@@ -24,7 +26,9 @@
     <script defer src="./admin.js"></script>
     <script defer src="./tab-share.js"></script>
     <script defer src="./links.js"></script>
+    <script defer src="./mix-player.js"></script>
     <script defer src="./marker-editor.js"></script>
+    <script defer src="./mix-editor.js"></script>
     <script defer src="./genre-vote.js"></script>
     <script defer src="./music-address.js"></script>
     <script defer src="./music-player.js"></script>
@@ -67,7 +71,7 @@
 
         <div id="trackOverlay"
             style="position: absolute; top: 32px; right: 32px; z-index: 30; display: flex; flex-direction: column; gap: 10px; min-width: 480px; max-width: 560px; padding: 14px 16px; background: rgba(12, 12, 12, 0.82); border: 1px solid rgba(255, 255, 255, 0.22); border-radius: 10px; backdrop-filter: blur(8px); font-family: 'Montserrat', sans-serif; font-weight: 400; color: #fff; opacity: 1; transition: opacity 0.35s ease, visibility 0.35s; pointer-events: auto;">
-            <div style="display: flex; align-items: center; gap: 10px; width: 100%;">
+            <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 10px; width: 100%;">
                 <button id="playPauseBtn" type="button" title="Play / Pause (Space)"
                     style="padding: 7px 14px; font-size: 16px; font-family: 'Montserrat', sans-serif; font-weight: 400; color: #fff; background: rgba(28, 28, 28, 0.95); border: 1px solid rgba(255, 255, 255, 0.25); border-radius: 6px; cursor: pointer; white-space: nowrap;">
                     Pause
@@ -83,10 +87,35 @@
                         <path d="M18.5 14.5 22 18l-3.5 3.5"></path>
                     </svg>
                 </button>
+                <button id="mixPrevBtn" type="button" hidden title="Previous song in this mix" aria-label="Previous song in this mix" style="padding: 7px 10px; font-size: 14px; font-family: 'Montserrat', sans-serif; font-weight: 400; color: #fff; background: rgba(28, 28, 28, 0.95); border: 1px solid rgba(255, 255, 255, 0.25); border-radius: 6px; cursor: pointer; white-space: nowrap;">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" style="display: block;"><path d="M4 4h3v16H4zM20 4v16L8 12z"></path></svg>
+                </button>
+                <button id="mixNextBtn" type="button" hidden title="Next song in this mix" aria-label="Next song in this mix" style="padding: 7px 10px; font-size: 14px; font-family: 'Montserrat', sans-serif; font-weight: 400; color: #fff; background: rgba(28, 28, 28, 0.95); border: 1px solid rgba(255, 255, 255, 0.25); border-radius: 6px; cursor: pointer; white-space: nowrap;">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" style="display: block;"><path d="M17 4h3v16h-3zM4 4v16l12-8z"></path></svg>
+                </button>
+                <button id="mixBtn" type="button" hidden aria-expanded="false" aria-controls="mixPanel" title="The songs in this mix" style="padding: 7px 10px; font-size: 14px; font-family: 'Montserrat', sans-serif; font-weight: 400; color: #fff; background: rgba(28, 28, 28, 0.95); border: 1px solid rgba(255, 255, 255, 0.25); border-radius: 6px; cursor: pointer; white-space: nowrap;">
+                    <span id="mixBtnLabel">Songs</span>
+                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 9 7 7 7-7"></path></svg>
+                </button>
                 <span id="timeRemaining"
                     style="margin-left: auto; font-size: 16px; font-family: 'Montserrat', sans-serif; font-weight: 400; color: #ddd; font-variant-numeric: tabular-nums; white-space: nowrap;">
                     -0:00
                 </span>
+            </div>
+
+            <div id="mixPanel" class="link-panel" hidden>
+                <div id="mixList" role="group" aria-label="Songs in this mix"></div>
+                <div id="mixPasteRow" hidden>
+                    <textarea id="mixText" rows="5" aria-label="Tracklist" placeholder="Paste a tracklist, for example:&#10;0:00 Artist - Title&#10;4:12 Artist - Title [VIP]"></textarea>
+                    <button id="mixReadBtn" type="button">Add these songs</button>
+                </div>
+                <div id="mixActions" class="link-row">
+                    <button id="mixAddBtn" type="button">+ Add at 0:00.0</button>
+                    <button id="mixPasteBtn" type="button">Paste tracklist</button>
+                    <button id="mixFindBtn" type="button" hidden title="Looks up what is still missing">Find genres</button>
+                    <button id="mixSaveBtn" type="button" hidden>Save for everyone</button>
+                </div>
+                <div id="mixStatus" class="link-status" role="status"></div>
             </div>
 
             <div style="display: flex; align-items: center; gap: 10px; width: 100%;">
@@ -125,6 +154,7 @@
                 <div id="linkCoverRow" class="link-row" hidden>
                     <input id="linkCoverUrl" type="url" placeholder="Own cover: paste a link to an image (optional)" aria-label="Link to a cover image" autocomplete="off" maxlength="2000" />
                 </div>
+                <label id="linkMixRow" class="link-check" hidden title="A mix gets a list of songs. Ticks itself from 15 minutes."><input id="linkMix" type="checkbox" /> This is a mix</label>
                 <div id="linkOwnActions" class="link-row" hidden>
                     <button id="linkPlayBtn" type="button">Play</button>
                     <button id="linkSaveBtn" type="button" title="Keeps your changes in this browser">Save</button>

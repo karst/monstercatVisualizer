@@ -7,6 +7,8 @@ const { createAuth, loadKey, visitorOf } = require("./auth");
 const { createGenreIndex, songKey } = require("./genres");
 const { withNewGenres } = require("./genre-picker");
 const { cleanMarkers } = require("./genre-markers");
+const { cleanSongs } = require("./mix-songs");
+const { createUploads, MAX_PART } = require("./uploads");
 const { createRooms } = require("./rooms");
 const { createMusicAssistant } = require("./music-assistant");
 
@@ -26,6 +28,7 @@ const serverKey = loadKey(path.join(VISUALIZER_DIR, ".admin-key"));
 const auth = createAuth({ password: UPLOAD_PASSWORD, key: serverKey });
 const genreIndex = createGenreIndex({ file: path.join(VISUALIZER_DIR, "genre-votes.json"), key: serverKey });
 
+const uploads = createUploads({ dir: path.join(VISUALIZER_DIR, ".uploads") }); // on the same disk as the songs
 const rooms = createRooms();
 const musicAssistant = createMusicAssistant({ file: path.join(VISUALIZER_DIR, "music-assistant.json") });
 
@@ -204,16 +207,27 @@ function findSongListBounds(raw) {
 
 const parseColor = (value) => (/^#[0-9a-f]{6}$/i.test(String(value || "").trim()) ? String(value).trim().toUpperCase() : undefined);
 
+/** "yes" or "no" from a form. Empty: nothing was chosen, so the length decides. */
+const readMix = (value, before) => (value === "yes" ? true : value === "no" ? false : before);
+
+function readSongs(value) {
+    try { return cleanSongs(JSON.parse(value)); } catch (_) { return undefined; }
+}
+
 function formatSongBlock(entry) {
     const additionalLiteral = entry.Additional === false
         ? "false"
         : JSON.stringify(entry.Additional);
 
     const markers = cleanMarkers(entry.Markers);
+    const songs = cleanSongs(entry.Songs);
+    const rows = (list) => `[\n${list.map((item) => `            ${JSON.stringify(item)}`).join(",\n")}\n        ]`;
     const optional = [
         ...(entry.Color ? [`        Color: ${JSON.stringify(entry.Color)}`] : []),
         ...(entry.CoverLink ? [`        CoverLink: ${JSON.stringify(entry.CoverLink)}`] : []),
-        ...(markers.length ? [`        Markers: [\n${markers.map((item) => `            ${JSON.stringify(item)}`).join(",\n")}\n        ]`] : [])
+        ...(markers.length ? [`        Markers: ${rows(markers)}`] : []),
+        ...(typeof entry.Mix === "boolean" ? [`        Mix: ${entry.Mix}`] : []),
+        ...(songs.length ? [`        Songs: ${rows(songs)}`] : [])
     ];
 
     return [
@@ -293,7 +307,9 @@ function addLink(body) {
         Genre: text("genre") || "Default",
         Color: parseColor(body.color),
         CoverLink: keepCover ? existing.CoverLink : /^https:\/\/(music|itunes)\.apple\.com\/[^\s"'<>]+$/.test(String(body.coverLink || "")) ? body.coverLink : undefined,
-        Markers: Array.isArray(body.markers) ? cleanMarkers(body.markers) : existing && existing.Markers
+        Markers: Array.isArray(body.markers) ? cleanMarkers(body.markers) : existing && existing.Markers,
+        Mix: typeof body.mix === "boolean" ? body.mix : existing && existing.Mix,
+        Songs: Array.isArray(body.songs) ? cleanSongs(body.songs) : existing && existing.Songs
     };
     if (existing) noteAdminEdit(existing, entry);
     if (!existing) {
@@ -307,7 +323,7 @@ function addLink(body) {
     return { track: entry, updated: true };
 }
 
-/** The admin sets the genre at the start of a song in the shared list, and the markers where it switches. */
+/** The admin sets the genre at the start of a song in the shared list, the markers where it switches, and the songs in a mix. */
 async function handleMarkers(req, res) {
     if (req.method !== "POST") return sendJson(res, 405, { error: "Not allowed" });
     const from = req.headers["sec-fetch-site"];
@@ -322,9 +338,10 @@ async function handleMarkers(req, res) {
     const genre = String(body.genre || "Default");
     if (!Object.hasOwn(withNewGenres(settings.genreColors || {}), genre)) return sendJson(res, 400, { error: "This genre does not exist" });
     const entry = { ...existing, Genre: genre, Color: parseColor(body.color), Markers: cleanMarkers(body.markers) };
+    if (Array.isArray(body.songs)) entry.Songs = cleanSongs(body.songs);
     noteAdminEdit(existing, entry);
     writeSongListToSettingsJs(raw, songs.map((item) => (item === existing ? entry : item)));
-    sendJson(res, 200, { genre, color: entry.Color || "", markers: entry.Markers });
+    sendJson(res, 200, { genre, color: entry.Color || "", markers: entry.Markers, songs: entry.Songs || [] });
 }
 
 // ---- Genre index ----
@@ -418,6 +435,29 @@ function readJson(req, limit) {
 }
 
 // GET: am I logged in? POST: log in. DELETE: log out.
+/** One piece of a large file: POST /api/upload-part?id=...&offset=..., with the bytes as the body. */
+function receivePart(req, url) {
+    return new Promise((resolve, reject) => {
+        let password = "";
+        try { password = decodeURIComponent(req.headers["x-upload-password"] || ""); } catch (_) { /* counts as wrong */ }
+        const from = req.headers["sec-fetch-site"];
+        const refused = from && from !== "same-origin" ? { error: "Not allowed", status: 403 }
+            : !UPLOAD_PASSWORD ? { error: "UPLOAD_PASSWORD is not configured on the server", status: 500 } : auth.check(req, password);
+        const chunks = [];
+        let size = 0;
+        req.on("data", (chunk) => {
+            size += chunk.length;
+            if (!refused && size <= MAX_PART) chunks.push(chunk);
+        });
+        req.on("error", reject);
+        req.on("end", () => {
+            if (refused) return reject(Object.assign(new Error(refused.error), { status: refused.status }));
+            if (size > MAX_PART) return reject(Object.assign(new Error("This piece is too large"), { status: 413 }));
+            try { resolve(uploads.add(url.searchParams.get("id"), Number(url.searchParams.get("offset")), Buffer.concat(chunks))); } catch (err) { reject(err); }
+        });
+    });
+}
+
 async function handleAdmin(req, res) {
     if (req.method === "POST") {
         const body = await readJson(req, 10000);
@@ -525,7 +565,8 @@ const server = http.createServer((req, res) => {
                     Audio: item.Audio || "",
                     Cover: item.Cover || "./cover/mcat.png",
                     Genre: item.Genre || "Default",
-                    Color: item.Color || ""
+                    Color: item.Color || "",
+                    Mix: typeof item.Mix === "boolean" ? item.Mix : null
                 });
             });
 
@@ -625,7 +666,9 @@ const server = http.createServer((req, res) => {
                     Genre: genre,
                     Color: parseColor(fields.color),
                     CoverLink: coverRelPath === currentTrack.Cover ? currentTrack.CoverLink : undefined,
-                    Markers: currentTrack.Markers // these are changed in the visualizer itself
+                    Mix: readMix(fields.mix, currentTrack.Mix),
+                    Markers: currentTrack.Markers, // these are changed in the visualizer itself
+                    Songs: currentTrack.Songs
                 };
 
                 noteAdminEdit(currentTrack, updatedEntry);
@@ -648,6 +691,14 @@ const server = http.createServer((req, res) => {
             } catch (err) {
                 sendJson(res, 500, { error: err.message || "Failed to edit track" });
             }
+        });
+        return;
+    }
+
+    if (req.method === "POST" && reqUrl.pathname === "/api/upload-part") {
+        receivePart(req, reqUrl).then((size) => sendJson(res, 200, { size })).catch((err) => {
+            if (!err.status) console.error(err);
+            sendJson(res, err.status || 500, { error: err.status ? err.message : "This piece could not be saved.", ...err.extra });
         });
         return;
     }
@@ -679,10 +730,12 @@ const server = http.createServer((req, res) => {
             const title = String(fields.title || "").trim();
             const additionalRaw = String(fields.additional || "").trim();
             const genre = String(fields.genre || "Default").trim() || "Default";
-            const songFile = files.songFile;
+            // A large file is here already, in pieces: see receivePart()
+            const uploaded = fields.uploadId ? { filename: fields.songFileName, size: Number(fields.songFileSize) } : null;
+            const songFile = uploaded || files.songFile;
             const coverFile = files.coverFile;
 
-            if (!artist || !title || !songFile || !songFile.data || songFile.data.length === 0) {
+            if (!artist || !title || !songFile || !(uploaded || (songFile.data && songFile.data.length))) {
                 sendJson(res, 400, { error: "Artist, Title, and a song file are required" });
                 return;
             }
@@ -696,7 +749,8 @@ const server = http.createServer((req, res) => {
                 audioFilename = `${baseSlug}-${Date.now()}${audioExt}`;
                 audioDiskPath = path.join(AUDIO_DIR, audioFilename);
             }
-            fs.writeFileSync(audioDiskPath, songFile.data);
+            if (uploaded) uploads.finish(fields.uploadId, uploaded.size, audioDiskPath);
+            else fs.writeFileSync(audioDiskPath, songFile.data);
 
             let coverRelPath = "./cover/mcat.png";
             if (coverFile && coverFile.data && coverFile.data.length > 0) {
@@ -719,7 +773,9 @@ const server = http.createServer((req, res) => {
                 Audio: `./audio/${audioFilename}`,
                 Cover: coverRelPath,
                 Genre: genre,
-                Color: parseColor(fields.color)
+                Color: parseColor(fields.color),
+                Mix: readMix(fields.mix),
+                Songs: readSongs(fields.songs)
             };
 
             appendSongToSettingsJs(entry);
@@ -729,7 +785,7 @@ const server = http.createServer((req, res) => {
                 track: entry
             });
         } catch (err) {
-            sendJson(res, 500, { error: err.message || "Failed to process upload" });
+            sendJson(res, err.status || 500, { error: err.message || "Failed to process upload" });
         }
     });
 });

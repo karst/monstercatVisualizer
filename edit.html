@@ -8,6 +8,8 @@
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400&display=swap">
     <script src="./settings.js"></script>
     <script src="./genre-picker.js"></script>
+    <script src="./genre-markers.js"></script>
+    <script src="./mix-songs.js"></script>
     <script src="./admin.js"></script>
     <style>
         * { box-sizing: border-box; font-family: 'Montserrat', sans-serif; font-weight: 400; }
@@ -111,6 +113,11 @@
             <select id="genre" name="genre" required></select>
         </div>
 
+        <label class="checkbox-row">
+            <input id="mixCheckbox" type="checkbox" />
+            <span>This is a mix: gives it a Songs button in the visualizer</span>
+        </label>
+
         <div class="field">
             <label for="coverFile">Replace Cover Art (Optional)</label>
             <input id="coverFile" name="coverFile" type="file" accept="image/*" />
@@ -150,8 +157,25 @@
         admin.replacesPassword(document.getElementById("password"));
         const genrePicker = createGenrePicker(genreSelect);
 
+        // Until you choose, the length of the song decides
+        const mixCheckbox = document.getElementById("mixCheckbox");
+        let mixChosen = false;
+        let probe = null;
+        mixCheckbox.addEventListener("change", () => { mixChosen = true; });
+        function showMix(track) {
+            mixChosen = false;
+            mixCheckbox.checked = track.Mix === true;
+            if (probe) { probe.removeAttribute("src"); probe.load(); probe = null; }
+            if (typeof track.Mix === "boolean" || !track.Audio) return;
+            const own = probe = new Audio();
+            own.preload = "metadata";
+            own.onloadedmetadata = () => { if (probe === own && !mixChosen) mixCheckbox.checked = mixSongs.isMix(track, own.duration); };
+            own.src = track.Audio;
+        }
+
         function fillTrackForm(track) {
             if (!track) return;
+            showMix(track);
             artistInput.value = track.Artist || "";
             titleInput.value = track.Title || "";
             additionalInput.value = track.Additional || "";
@@ -254,6 +278,7 @@
                 const formData = new FormData(editForm);
                 formData.set("genre", genrePicker.genre);
                 formData.set("color", genrePicker.colour);
+                formData.set("mix", mixChosen ? (mixCheckbox.checked ? "yes" : "no") : "");
                 formData.set("action", "save");
                 formData.set("trackIndex", chosenIdx);
 

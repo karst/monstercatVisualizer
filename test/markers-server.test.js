@@ -69,3 +69,35 @@ test("unknown songs and genres are refused", async () => {
     assert.strictEqual((await post("/api/markers", { audio: "", genre: "Trap", markers }, { cookie })).status, 404);
     assert.strictEqual((await post("/api/markers", { audio, genre: "constructor", markers }, { cookie })).status, 400);
 });
+
+test("a mix is uploaded in pieces, and keeps its songs when it is edited", async () => {
+    const id = "ab".repeat(16);
+    const part = (offset, body, headers = { cookie }) => fetch(`${site}/api/upload-part?id=${id}&offset=${offset}`, { method: "POST", headers, body });
+    assert.strictEqual((await part(0, "abc", {})).status, 401);
+    assert.strictEqual((await part(0, "abc", { "X-Upload-Password": "test-only" })).status, 200);
+    const again = await part(0, "abc");
+    assert.deepStrictEqual([again.status, (await again.json()).size], [409, 3]);
+    assert.strictEqual((await part(3, "def")).status, 200);
+    const send = (where, fields) => {
+        const form = new FormData();
+        for (const [name, value] of Object.entries(fields)) form.set(name, value);
+        return fetch(`${site}${where}`, { method: "POST", body: form, headers: { cookie } });
+    };
+    const upload = { artist: "DJ", title: "Long", genre: "Trap", mix: "yes", uploadId: id, songFileName: "x.mp3" };
+    assert.strictEqual((await send("/api/upload", { ...upload, songFileSize: "7" })).status, 400);
+    assert.strictEqual((await send("/api/upload", { ...upload, songFileSize: "6" })).status, 200);
+    assert.strictEqual(fs.readFileSync(path.join(dir, "audio", "dj-long.mp3"), "utf8"), "abcdef");
+    const mix = () => songs().find((item) => item.Artist === "DJ");
+    assert.strictEqual(mix().Mix, true);
+
+    const list = [{ Time: 0, Artist: "A", Title: "B" }, { Time: 252, Artist: "C", Title: "D", Genre: "DNB", Cover: "https://x.com/a.jpg" }];
+    assert.strictEqual((await post("/api/markers", { audio: mix().Audio, genre: "Trap", markers, songs: list }, { cookie })).status, 200);
+    assert.deepStrictEqual(mix().Songs, list);
+    await post("/api/markers", { audio: mix().Audio, genre: "DNB", markers: [] }, { cookie });
+    assert.deepStrictEqual(mix().Songs, list);
+    const edit = { action: "save", trackIndex: String(songs().findIndex((item) => item.Artist === "DJ") + 1), artist: "DJ", title: "Longer", genre: "Trap" };
+    assert.strictEqual((await send("/api/edit", edit)).status, 200);
+    assert.deepStrictEqual([mix().Title, mix().Mix, mix().Songs.length], ["Longer", true, 2]);
+    await send("/api/edit", { ...edit, mix: "no" });
+    assert.deepStrictEqual([mix().Mix, mix().Songs.length], [false, 2]);
+});

@@ -3,10 +3,11 @@
 (() => {
     "use strict";
     const { MAX_FADE, DEFAULT_FADE, cleanMarkers, markerAt } = window.genreMarkers;
+    const { cleanSongs, songsOf, allMarkers } = window.mixSongs;
     const LEAD = 2; // seconds of music before the switch, when you listen to it
     const el = (id) => document.getElementById(id);
     const panel = el("markerPanel");
-    const drafts = new Map(); // Audio -> { Genre, Color, Markers }: changes by the admin that are not saved yet
+    const drafts = new Map(); // Audio -> { Genre, Color, Markers, Songs }: changes by the admin that are not saved yet
     let shownFor = null; // the song in the panel
     let shownAs = ""; // what the list looked like when it was made
     let busy = false; // the change comes from the list itself
@@ -34,20 +35,26 @@
         return value.split(":").reduce((total, part) => total * 60 + Number(part), 0);
     }
 
-    function say(text, isError = false) {
-        el("markerStatus").textContent = text;
-        el("markerStatus").classList.toggle("error", isError);
+    // The list of songs in a mix (mix-editor.js) is saved together with the switches, so both show how that went
+    const STATUS = ["markerStatus", "mixStatus"];
+    function sayIn(id, text, isError = false) {
+        el(id).textContent = text;
+        el(id).classList.toggle("error", isError);
     }
+    const say = (text, isError) => sayIn("markerStatus", text, isError);
+    const sayBoth = (text, isError) => STATUS.forEach((id) => sayIn(id, text, isError));
+    const partsOf = (item) => ({ Genre: item.Genre || "Default", Color: item.Color, Markers: item.Markers, Songs: item.Songs });
 
     // ---- Changing ----
 
-    function changed() {
+    function changed(news = "") {
         busy = false;
+        const tell = (text) => sayBoth(`${news} ${text}`.trim());
         if (canSave()) {
-            if (!isOwn()) drafts.set(song.Audio, { Genre: song.Genre, Color: song.Color, Markers: song.Markers });
-            say(isOwn() ? "Saved for you. Press Save for everyone to change the shared song too." : "Only you see this now. Press Save for everyone to keep it.");
+            if (!isOwn()) drafts.set(song.Audio, partsOf(song));
+            tell(isOwn() ? "Saved for you. Press Save for everyone to change the shared song too." : "Only you see this now. Press Save for everyone to keep it.");
         } else {
-            say(window.songLinks.isSaved(song.Audio) ? "Saved in this browser." : "This stays until you close the page. Press Save to My links to keep it.");
+            tell(window.songLinks.isSaved(song.Audio) ? "Saved in this browser." : "This stays until you close the page. Press Save to My links to keep it.");
         }
         shownAs = contentOf(song);
         drawTicks();
@@ -71,6 +78,16 @@
         }
         changed();
     }
+    function setSongs(list) {
+        const songs = cleanSongs(list);
+        busy = true;
+        if (isOwn()) window.ownLinks.setSongs(songs);
+        else {
+            song.Songs = songs.length ? songs : undefined;
+            changeColor(song);
+        }
+        changed();
+    }
     const replace = (index, changes) => setMarkers(markersOf(song).map((item, i) => (i === index ? { ...item, ...changes } : item)));
 
     function add() {
@@ -78,7 +95,8 @@
         const markers = markersOf(song);
         if (time <= 0) return say("Play or skip to the spot first. The start of the song is already in the list.", true);
         if (markers.some((item) => item.Time === time)) return say("There already is a switch at this moment.", true);
-        const { Genre, Color } = markers[markerAt(markers, time)] || song;
+        const all = allMarkers(song);
+        const { Genre, Color } = all[markerAt(all, time)] || song;
         setMarkers([...markers, { Time: time, Fade: DEFAULT_FADE, Genre: Genre || "Default", Color }]);
         build();
         say("Now choose the genre from here.");
@@ -101,7 +119,7 @@
         return button;
     }
     /** Enter or leaving the field uses the value, the arrows go up and down by 0.1. */
-    function editable(field, { read, show, min, max, wrong, use }) {
+    function editable(field, { read, show, min, max, wrong, use, say: tell = say }) {
         let before = field.value;
         const apply = () => {
             if (field.value === before) return;
@@ -109,7 +127,7 @@
             const error = value >= min && value <= max ? use(Math.round(value * 100) / 100) : wrong;
             if (error) {
                 field.value = before;
-                return say(error, true);
+                return tell(error, true);
             }
             before = field.value = show(value);
         };
@@ -200,21 +218,25 @@
     }
 
     function markNow() {
-        const now = markerAt(markersOf(song), heardTime());
-        rows.forEach((line, i) => line.classList.toggle("now", i === now + 1));
+        const all = allMarkers(song);
+        const reached = all[markerAt(all, heardTime())];
+        const own = reached ? markersOf(song).findIndex((item) => item.Time === reached.Time) + 1 : 0;
+        // The switch of a song in a mix is not in this list
+        rows.forEach((line, i) => line.classList.toggle("now", i === own && (own > 0 || !reached)));
     }
 
     function drawTicks() {
         const count = markersOf(song).length;
         el("markerBtnLabel").textContent = count ? `Switches (${count})` : "Switches";
         const duration = audioEl.duration;
-        const markers = song && !isLive() && duration > 0 ? markersOf(song).filter((item) => item.Time <= duration) : [];
-        el("markerTicks").replaceChildren(...markers.map((item) => {
-            const tick = document.createElement("i");
+        const shown = (list) => (song && !isLive() && duration > 0 ? list.filter((item) => item.Time > 0 && item.Time <= duration) : []);
+        const mark = (item, tag) => {
+            const tick = document.createElement(tag);
             tick.style.left = `${item.Time / duration * 100}%`;
-            tick.style.setProperty("--colour", colorOf(item));
+            if (tag === "i") tick.style.setProperty("--colour", colorOf(item));
             return tick;
-        }));
+        };
+        el("markerTicks").replaceChildren(...shown(songsOf(song)).map((item) => mark(item, "b")), ...shown(allMarkers(song)).map((item) => mark(item, "i")));
     }
 
     function show() {
@@ -248,38 +270,47 @@
         show();
     });
     el("markerAddBtn").addEventListener("click", add);
-    el("markerSaveBtn").addEventListener("click", async () => {
+    async function save() {
         const item = song;
-        const button = el("markerSaveBtn");
-        button.disabled = true;
-        const sent = { Genre: item.Genre || "Default", Color: item.Color, Markers: item.Markers };
+        const buttons = [el("markerSaveBtn"), el("mixSaveBtn")];
+        for (const button of buttons) button.disabled = true;
+        const sent = partsOf(item);
         try {
             const response = await fetch("./api/markers", {
                 method: "POST", cache: "no-store", headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ audio: item.Audio, genre: sent.Genre, color: sent.Color || "", markers: sent.Markers || [] })
+                body: JSON.stringify({ audio: item.Audio, genre: sent.Genre, color: sent.Color || "", markers: sent.Markers || [], songs: sent.Songs || [] })
             });
             const data = await response.json().catch(() => ({}));
-            if (!response.ok) throw new Error(data.error || "The genre switches could not be saved.");
+            if (!response.ok) throw new Error(data.error || "This could not be saved.");
             for (const other of songList) if (other.Audio && window.songLinks.fileKey(other.Audio) === window.songLinks.fileKey(item.Audio)) Object.assign(other, sent);
             const draft = drafts.get(item.Audio);
             // Something may have changed again while this was being saved
-            if (draft && draft.Markers === sent.Markers && draft.Genre === sent.Genre && draft.Color === sent.Color) drafts.delete(item.Audio);
-            if (song.Audio === item.Audio) say(drafts.has(item.Audio) ? "Saved, but not your last change. Press Save for everyone again." : "Saved for everyone.");
+            if (draft && Object.keys(sent).every((name) => draft[name] === sent[name])) drafts.delete(item.Audio);
+            if (song.Audio === item.Audio) sayBoth(drafts.has(item.Audio) ? "Saved, but not your last change. Press Save for everyone again." : "Saved for everyone.");
         } catch (err) {
             admin.refresh(); // hides the button when the login has ended
-            if (song.Audio === item.Audio) say(err.message, true);
+            if (song.Audio === item.Audio) sayBoth(err.message, true);
         } finally {
-            button.disabled = false;
+            for (const button of buttons) button.disabled = false;
         }
-    });
+    }
+    el("markerSaveBtn").addEventListener("click", save);
+
+    // For mix-editor.js
+    window.markerTools = { clock, readClock, input, smallButton, editable };
+    window.songEdits = {
+        canEdit, canSave, setSongs, setStart, changed, save, say: sayIn,
+        status: (id) => sayIn(id, drafts.has(song.Audio) ? "These changes are not saved for everyone yet." : "")
+    };
 
     // The shared list has changed. This runs before genre-vote.js, so that it sees the changes that are not saved yet.
     document.addEventListener("tracklist", () => {
         for (const item of songList) if (drafts.has(item.Audio)) Object.assign(item, drafts.get(item.Audio));
         if (!song || !song.Audio || isOwn()) return;
         const fresh = songList.find((item) => item.Audio === song.Audio);
-        if (!fresh || JSON.stringify(cleanMarkers(fresh.Markers)) === JSON.stringify(cleanMarkers(song.Markers))) return;
-        song.Markers = fresh.Markers;
+        const parts = (item) => JSON.stringify([cleanMarkers(item.Markers), cleanSongs(item.Songs), item.Mix]);
+        if (!fresh || parts(fresh) === parts(song)) return;
+        Object.assign(song, { Markers: fresh.Markers, Songs: fresh.Songs, Mix: fresh.Mix });
         changeColor(song);
     });
 

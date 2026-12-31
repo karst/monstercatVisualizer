@@ -9,6 +9,9 @@
     <script src="./settings.js"></script>
     <script src="./genre-picker.js"></script>
     <script src="./find-genre.js"></script>
+    <script src="./genre-markers.js"></script>
+    <script src="./mix-songs.js"></script>
+    <script src="./mix-lookup.js"></script>
     <script src="./admin.js"></script>
     <style>
         * { box-sizing: border-box; font-family: 'Montserrat', sans-serif; font-weight: 400; }
@@ -35,6 +38,21 @@
             cursor: pointer;
         }
         button:hover { background: #3d3d3d; }
+        textarea {
+            padding: 10px 12px;
+            font-size: 13px;
+            line-height: 1.4;
+            border-radius: 6px;
+            border: 1px solid rgba(255, 255, 255, 0.22);
+            background: #222;
+            color: #fff;
+            resize: vertical;
+        }
+        .checkbox-row { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; cursor: pointer; }
+        .checkbox-row input { width: 18px; height: 18px; margin: 0; accent-color: #fff; }
+        .note { font-size: 12px; color: #aaa; }
+        [hidden] { display: none !important; }
+        progress { width: 100%; height: 8px; accent-color: #7CFC9A; }
         #status { margin-top: 12px; font-size: 13px; min-height: 20px; white-space: pre-wrap; }
     </style>
 </head>
@@ -69,8 +87,19 @@
         </div>
 
         <div class="field">
-            <label for="songFile">Song File (MP3 / OGG / WAV)</label>
+            <label for="songFile">Song File (MP3 / OGG / WAV, up to 1 GB)</label>
             <input id="songFile" name="songFile" type="file" accept="audio/*" required />
+        </div>
+
+        <label class="checkbox-row">
+            <input id="mix" type="checkbox" />
+            <span>This is a mix <span id="length" class="note"></span></span>
+        </label>
+
+        <div id="tracklistField" class="field" hidden>
+            <label for="tracklist">Tracklist (Optional)</label>
+            <textarea id="tracklist" rows="7" placeholder="0:00 Artist - Title&#10;4:12 Artist - Title [VIP]"></textarea>
+            <span id="tracklistNote" class="note">You can also add the songs later, with the Songs button in the visualizer.</span>
         </div>
 
         <div class="field">
@@ -81,7 +110,8 @@
         <button id="submitBtn" type="submit">Upload &amp; Add to settings.js</button>
     </form>
 
-    <div id="status"></div>
+    <progress id="progress" max="1" value="0" hidden></progress>
+    <div id="status" role="status"></div>
 
     <script>
         const genreSelect = document.getElementById("genre");
@@ -107,6 +137,118 @@
             });
         }
 
+        // ---- Mixes ----
+
+        const { MIX_SECONDS, isMix, parseTracklist } = window.mixSongs;
+        const mixBox = document.getElementById("mix");
+        const songFile = document.getElementById("songFile");
+        const tracklist = document.getElementById("tracklist");
+        const noteEl = document.getElementById("tracklistNote");
+        const NOTE = noteEl.textContent;
+        let duration = NaN;
+        let songs = [];
+        let searching = Promise.resolve(); // looks for genres while the file is on its way
+        let searchId = 0;
+        let searchNote = "";
+
+        function showMix() {
+            document.getElementById("tracklistField").hidden = !mixBox.checked;
+        }
+        mixBox.addEventListener("change", showMix);
+
+        songFile.addEventListener("change", () => {
+            const file = songFile.files[0];
+            const lengthEl = document.getElementById("length");
+            lengthEl.textContent = "";
+            duration = NaN;
+            mixBox.checked = false;
+            showMix();
+            if (!file) return;
+            const probe = new Audio();
+            const address = URL.createObjectURL(file);
+            probe.preload = "metadata";
+            probe.onloadedmetadata = () => {
+                URL.revokeObjectURL(address);
+                if (songFile.files[0] !== file || !Number.isFinite(probe.duration)) return;
+                duration = probe.duration;
+                const total = Math.round(duration);
+                lengthEl.textContent = `(${Math.floor(total / 60)}:${String(total % 60).padStart(2, "0")}${duration >= MIX_SECONDS ? ", ticked because it is 15 minutes or longer" : ""})`;
+                mixBox.checked = isMix(null, duration);
+                showMix();
+                readTracklist();
+            };
+            probe.src = address;
+        });
+
+        function readTracklist() {
+            const id = ++searchId;
+            const found = parseTracklist(tracklist.value);
+            songs = found.songs.filter((item) => !(item.Time >= duration));
+            const left = found.skipped + found.songs.length - songs.length;
+            searchNote = "";
+            const show = () => {
+                noteEl.textContent = !tracklist.value.trim() ? NOTE
+                    : `${songs.length} ${songs.length === 1 ? "song" : "songs"} found.${left ? ` ${left} ${left === 1 ? "line" : "lines"} left out: no time, no name, or after the end.` : ""} ${searchNote}`;
+            };
+            show();
+            if (!songs.length) return;
+            searching = window.mixLookup.lookupSongs(songs, {
+                known: Object.keys(withNewGenres(settings.genreColors)),
+                goOn: () => id === searchId,
+                progress(done, total) { searchNote = `Looking for genres and covers: ${done + 1} of ${total}...`; show(); },
+                found(song, result) {
+                    Object.assign(song, result);
+                    if (song.Time === 0 && result.Genre && !genreChosen) genrePicker.set(result.Genre); // the mix starts with it
+                }
+            }).then((complete) => { if (complete) { searchNote = "Genres and covers are done."; show(); } });
+        }
+        let readTimer = null;
+        tracklist.addEventListener("input", () => {
+            clearTimeout(readTimer);
+            readTimer = setTimeout(() => { readTimer = null; readTracklist(); }, 600);
+        });
+
+        // ---- Sending ----
+
+        const PART = 8 * 1024 * 1024;
+        const progressEl = document.getElementById("progress");
+        const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+        /** Sends a file in pieces. After a lost connection it goes on where it was. */
+        async function sendInParts(file) {
+            const id = [...crypto.getRandomValues(new Uint8Array(16))].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+            let offset = 0;
+            let failures = 0;
+            progressEl.hidden = false;
+            while (offset < file.size) {
+                progressEl.value = offset / file.size;
+                statusEl.textContent = `Uploading: ${Math.floor(offset / file.size * 100)}% of ${Math.round(file.size / 1024 / 1024)} MB`;
+                let problem = null;
+                try {
+                    const res = await fetch(`/api/upload-part?id=${id}&offset=${offset}`, {
+                        method: "POST", body: file.slice(offset, offset + PART),
+                        headers: { "Content-Type": "application/octet-stream", "X-Upload-Password": encodeURIComponent(document.getElementById("password").value) }
+                    });
+                    const data = await res.json().catch(() => ({}));
+                    if (Number.isFinite(data.size) && data.size > offset) { // also when only the answer got lost
+                        offset = data.size;
+                        failures = 0;
+                        continue;
+                    }
+                    problem = new Error(data.error || `Upload failed (HTTP ${res.status})`);
+                    if (res.status >= 400 && res.status < 500 && ![408, 429].includes(res.status)) throw Object.assign(problem, { final: true });
+                } catch (err) {
+                    if (err.final) throw err;
+                    problem = problem || new Error("The connection was lost. Try it again.");
+                }
+                if (++failures > 6) throw problem;
+                statusEl.textContent = "The connection was lost. Trying again...";
+                await wait(Math.min(15000, 1000 * 2 ** failures));
+            }
+            progressEl.value = 1;
+            return id;
+        }
+
         form.addEventListener("submit", async (e) => {
             e.preventDefault();
             submitBtn.disabled = true;
@@ -115,7 +257,25 @@
 
             try {
                 if (!genrePicker.valid) throw new Error("That is not a colour code. Use six characters, like #FF8800.");
+                if (mixBox.checked && readTimer) { clearTimeout(readTimer); readTimer = null; readTracklist(); }
+                const file = songFile.files[0];
+                const id = file.size > PART ? await sendInParts(file) : "";
+                if (mixBox.checked && songs.length) {
+                    const timer = setInterval(() => { statusEl.textContent = searchNote || "Saving..."; }, 300);
+                    await searching.catch(() => {}); // without a genre a song can still be added
+                    clearInterval(timer);
+                }
+                statusEl.textContent = "Saving...";
                 const formData = new FormData(form);
+                if (id) {
+                    formData.delete("songFile");
+                    formData.set("uploadId", id);
+                    formData.set("songFileName", file.name);
+                    formData.set("songFileSize", String(file.size));
+                }
+                // Without a choice the length decides
+                formData.set("mix", mixBox.checked ? "yes" : duration >= MIX_SECONDS ? "no" : "");
+                if (mixBox.checked && songs.length) formData.set("songs", JSON.stringify(songs));
                 formData.set("genre", genrePicker.genre);
                 formData.set("color", genrePicker.colour);
                 const res = await fetch("/api/upload", {
@@ -133,12 +293,19 @@
                 form.reset();
                 genrePicker.set("Default");
                 genreChosen = false;
+                searchId++;
+                songs = [];
+                duration = NaN;
+                document.getElementById("length").textContent = "";
+                noteEl.textContent = NOTE;
+                showMix();
             } catch (err) {
                 admin.refresh(); // shows the password field when the login has ended
                 statusEl.style.color = "#FF7B7B";
                 statusEl.textContent = err.message;
             } finally {
                 submitBtn.disabled = false;
+                progressEl.hidden = true;
             }
         });
     </script>

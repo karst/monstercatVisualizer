@@ -91,9 +91,11 @@ function createGenreIndex({ file, key, now = Date.now }) {
         return won ? genre : "";
     }
 
+    const isMix = (item) => item.Mix === true || Boolean(item.Songs && item.Songs.length);
+
     /** The admin decides: visitors cannot change it any more until it is unlocked. */
     function decide(song, genre) {
-        Object.assign(entryFor(song), { genre, locked: true, votes: {} });
+        Object.assign(entryFor(song), { genre, locked: true, votes: {} }, isMix(song) ? { mix: true } : {});
         save();
     }
 
@@ -116,7 +118,7 @@ function createGenreIndex({ file, key, now = Date.now }) {
     /** Guesses a genre: from votes for this song, then from other songs of the artist. */
     function guess(song, list) {
         const real = (genre) => genre && genre !== "Default";
-        const says = (genre) => real(genre) && !/^RGB/.test(genre); // a look for one song, it says nothing about the artist
+        const says = (genre) => real(genre) && !/^RGB/.test(genre); // a look for one song, it says nothing about the artist. Nor does a mix
         const known = (entry) => entry.genre || (leader(count(entry.votes)) || {}).genre;
         const k = songKey(song);
         const shared = list.find((item) => songKey(item) === k);
@@ -131,11 +133,11 @@ function createGenreIndex({ file, key, now = Date.now }) {
         const artists = makers(song);
         const total = {};
         const add = (item, genre) => {
-            if (says(genre) && makers(item).some((name) => artists.includes(name))) total[genre] = (total[genre] || 0) + 1;
+            if (says(genre) && !isMix(item) && makers(item).some((name) => artists.includes(name))) total[genre] = (total[genre] || 0) + 1;
         };
         const listed = new Set(list.map(songKey));
         list.forEach((item) => add(item, item.Genre));
-        Object.entries(songs).forEach(([other, entry]) => { if (!listed.has(other)) add({ Artist: entry.artist, Additional: entry.additional }, known(entry)); });
+        Object.entries(songs).forEach(([other, entry]) => { if (!listed.has(other)) add({ Artist: entry.artist, Additional: entry.additional, Mix: entry.mix }, known(entry)); });
         const best = leader(total);
         return best ? { genre: best.genre, from: "artist" } : { genre: "", from: "" };
     }

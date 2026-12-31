@@ -1,7 +1,8 @@
 let song = false
 let lastSongs = []
 let loading = false
-if (!window.shareSong?.opening) getSong() // a shared song starts by itself, see share-song.js
+// Once every script is there. A shared song starts by itself, see share-song.js
+if (!window.shareSong?.opening) window.addEventListener("DOMContentLoaded", () => getSong())
 
 
 async function getSong() {
@@ -50,9 +51,44 @@ async function play() {
 async function showSong() {
     changeColor(song)
 
-    showCredit(song)
+    showCredit(screenSong())
 
-    await sleep(1000)
+    screenNames.busy++
+    try {
+        await sleep(1000)
+        await typeNames(screenSong())
+    } finally {
+        screenNames.busy--
+    }
+}
+
+// In a mix the names and the cover change while it plays, see mix-player.js
+const screenNames = {
+    busy: 0,
+    shown: "",
+    async change(item, cover) {
+        showCredit(item)
+        const isNew = namesKey(item) !== this.shown
+        if (cover !== coverOnScreen) switchCover(cover)
+        if (!isNew) return
+        this.busy++
+        try {
+            const out = [typeOut(document.getElementById("title"), 400)]
+            await sleep(100)
+            out.push(typeOut(document.getElementById("artist"), 400))
+            await sleep(100)
+            out.push(typeOut(document.getElementById("additional"), 400, true))
+            await Promise.all(out)
+            await typeNames(screenSong())
+        } finally {
+            this.busy--
+        }
+    }
+}
+const namesKey = (item) => JSON.stringify([item.Artist, item.Title, item.Additional || ""])
+
+async function typeNames(song) {
+    screenNames.shown = namesKey(song)
 
     document.getElementById("artistTest").innerText = song.Artist
     document.getElementById("artistTest").style.fontSize = "111px"
@@ -76,11 +112,13 @@ async function showSong() {
         document.getElementById("artist").style.fontSize = (fontSize < 111 ? fontSize : 111) + "px"
     }
 
-    typeIn(document.getElementById("additional"), lines.additional, 800, true)
-
-    typeIn(document.getElementById("artist"), song.Artist, 800)
+    const typing = [
+        typeIn(document.getElementById("additional"), lines.additional, 800, true),
+        typeIn(document.getElementById("artist"), song.Artist, 800)
+    ]
     await sleep(100)
-    typeIn(document.getElementById("title"), lines.title, 800)
+    typing.push(typeIn(document.getElementById("title"), lines.title, 800))
+    await Promise.all(typing)
 }
 
 document.getElementById("audio").oncanplaythrough = () => {
@@ -125,7 +163,10 @@ async function typeIn(element, text, duration, isAdditional) {
     }
 }
 
+let coverOnScreen = ""
+
 async function switchCover(url) {
+    coverOnScreen = url
     let cover = document.getElementById("cover");
     let coverNew = document.getElementById("coverNew");
     coverNew.onerror = () => {

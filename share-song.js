@@ -3,6 +3,7 @@
 (function (root) {
     "use strict";
     const { packMarkers, unpackMarkers } = typeof module !== "undefined" && module.exports ? require("./genre-markers.js") : root.genreMarkers;
+    const { packSongs, unpackSongs } = typeof module !== "undefined" && module.exports ? require("./mix-songs.js") : root.mixSongs;
     const NO_COVER = "./cover/mcat.png";
     const RELAY = "./api/stream?src=";
     const RELAYED = /^https:\/\/((drive|docs)\.google|(www\.)?dropbox)\.com\//; // the same sites as in links.js
@@ -37,6 +38,8 @@
             cover: isLink(cover) ? cover : cover.startsWith("data:") ? "file" : "", // one from inside the file is too large for a link
             credit: isLink(cover) ? song.CoverLink : "",
             markers: packMarkers(song.Markers),
+            mix: typeof song.Mix === "boolean" ? (song.Mix ? "yes" : "no") : "",
+            songs: packSongs(song.Songs),
             song: source // last, because some apps leave a dot at the end out of the link
         };
         return `#${new URLSearchParams(Object.entries(fields).filter(([, value]) => value))}`;
@@ -50,6 +53,8 @@
         const source = field("song");
         if (!isLink(source) && !isUpload(source)) return null;
         const markers = unpackMarkers(field("markers"));
+        const songs = unpackSongs(field("songs"));
+        const mix = { yes: true, no: false }[field("mix")];
         return {
             Artist: text("artist"), Title: text("title") || "Unknown title", Additional: text("additional") || false,
             Audio: RELAYED.test(source) ? RELAY + encodeURIComponent(source) : source,
@@ -58,7 +63,9 @@
             Color: /^#[0-9a-f]{6}$/i.test(field("colour")) ? field("colour").toUpperCase() : undefined,
             CoverLink: APPLE.test(field("credit")) ? field("credit") : undefined,
             coverInFile: field("cover") === "file",
-            ...(markers.length ? { Markers: markers } : {})
+            ...(markers.length ? { Markers: markers } : {}),
+            ...(mix === undefined ? {} : { Mix: mix }),
+            ...(songs.length ? { Songs: songs } : {})
         };
     }
 

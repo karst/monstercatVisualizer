@@ -23,6 +23,11 @@
 !genre-picker.js
 !genre-markers.js
 !marker-editor.js
+!mix-songs.js
+!mix-lookup.js
+!mix-player.js
+!mix-editor.js
+!uploads.js
 !find-genre.js
 !admin.js
 !genre-vote.js

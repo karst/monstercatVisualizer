@@ -11,7 +11,7 @@ The bars use the calibration of the SpaceBar plugin from [FLMonsterStars](https:
 There are two backgrounds, switched in the menu: *Stars*, and *Soda*, a port of the Fizzualizer plugin from the same project.
 
 # Songs
-- **Upload Track**: stores the song on your server (admin).
+- **Upload Track**: stores the song on your server (admin), up to 1 GB. Large files are sent in pieces.
 - **Admin**: log in with the upload password to see Upload Track, Edit / Delete and "Add for everyone". You stay logged in for 30 days in that browser. After 5 wrong passwords a visitor has to wait 15 minutes.
 - **Play from link**: plays a Google Drive, Dropbox or direct link. The song is not stored on the server. Links are remembered in your own browser, or added for everyone by an admin. Share the file as "Anyone with the link".
 - **Share song** next to the track list copies a link that opens the visualizer with the song that is playing (on a phone it opens the share menu). It works for songs in the list and songs from a link. Everything is in the link itself; the server stores nothing. The link also holds the address of the song file, so whoever gets it can open that too. The song is not added to the links of the receiver, unless they press *Save to My links*.
@@ -21,6 +21,7 @@ There are two backgrounds, switched in the menu: *Stars*, and *Soda*, a port of 
 - **Genre** in the menu shows the song that is playing in the colour of another genre, only for you. *Place vote* sends it in as the right genre. Three matching votes change it for everyone. A choice by the admin is final, until the admin presses *Allow votes*.
 - New songs get a genre from earlier votes for that song, then from the Monstercat and NCS wikis on Fandom, then from other songs of the artist, then from MusicBrainz and iTunes. Electronic music without a known subgenre becomes *Electronic*. Votes are kept in `genre-votes.json`, without addresses of visitors.
 - **Switches** next to the genre opens a drawer that lets a song go on in the colour of another genre, or in your own colour, from a certain moment. The fade is done exactly on that moment and takes 1 second, or anything from 0 to 10. The start of the song is always there, without a fade. You can add as many as you like. The admin saves them for everyone; for your own links they are kept in your browser. *Share song* sends them along. A shared tab and Music Assistant do not have them.
+- **Mixes**: a file of 15 minutes or longer counts as a mix; the checkbox *This is a mix* changes that, when uploading and in Edit. A mix gets a **Songs** button. Paste a tracklist there (also one copied from YouTube) or add songs one by one. The screen then shows the song you hear, with its own cover, in the colour of its genre. *No switch* leaves the colour alone. Saving works like the genre switches.
 - **RGB** in the genre list is a colour wheel that turns around the middle of the bars, so you see its top half. **RGB Pastel** is the same in soft colours. They work like a genre, also as a switch in a song.
 - Every genre has its own colour. Choose *Custom colour* in the genre list to give a song its own, as a code like `#FF8800`.
 

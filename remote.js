@@ -144,13 +144,14 @@
         const [r, g, b] = [1, 3, 5].map((i) => parseInt(colour.slice(i, i + 2), 16));
         document.documentElement.style.setProperty("--colour", colour);
         document.documentElement.style.setProperty("--on-colour", r * 0.299 + g * 0.587 + b * 0.114 > 140 ? "#111" : "#fff");
-        el("artist").textContent = song.Artist || "Unknown artist";
-        el("title").textContent = song.Title + (song.Additional ? ` (${song.Additional})` : "");
+        const names = state.track || song; // the song in a mix
+        el("artist").textContent = names.Artist || "Unknown artist";
+        el("title").textContent = names.Title + (names.Additional ? ` (${names.Additional})` : "");
         const own = myLinks().find((item) => item.Audio === song.Audio);
-        const cover = song.Cover || (own && own.Cover) || "./cover/mcat.png";
+        const cover = names.Cover || song.Cover || (own && own.Cover) || "./cover/mcat.png";
         if (el("cover").getAttribute("src") !== cover) el("cover").src = cover;
-        el("coverCredit").hidden = !song.CoverLink;
-        if (/^https:\/\//.test(song.CoverLink)) el("coverCredit").href = song.CoverLink;
+        el("coverCredit").hidden = !names.CoverLink;
+        if (/^https:\/\//.test(names.CoverLink)) el("coverCredit").href = names.CoverLink;
         el("toggleIcon").setAttribute("d", state.playing ? PAUSE : PLAY);
         el("toggle").setAttribute("aria-label", state.playing ? "Pause" : "Play");
         if (!isBusy("volume")) el("volume").value = state.volume;

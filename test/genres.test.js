@@ -87,7 +87,13 @@ test("a remix is compared with other work of the remixer", () => {
 
 test("RGB is a look for one song, so other songs of the artist do not get it", () => {
     const index = createGenreIndex({ file: path.join(os.tmpdir(), `genres-rgb-${process.pid}.json`), key: "k" });
-    const list = [{ Artist: "Aero Chord", Title: "Surface", Genre: "RGB" }, { Artist: "Aero Chord", Title: "Break Them", Genre: "RGB Pastel" }];
+    const list = [{ Artist: "Aero Chord", Title: "Surface", Genre: "RGB" }, { Artist: "Aero Chord", Title: "Break Them", Genre: "RGB Pastel" }, { Artist: "Aero Chord", Title: "Live Mix", Genre: "Trap", Mix: true }];
     assert.deepStrictEqual(index.guess({ Artist: "Aero Chord", Title: "Surface" }, list), { genre: "RGB", from: "song" });
     assert.deepStrictEqual(index.guess({ Artist: "Aero Chord", Title: "Shadows" }, list), { genre: "", from: "" });
+});
+
+test("a mix that was removed from the list still says nothing about the artist", () => {
+    const index = createGenreIndex({ file: path.join(os.tmpdir(), `genres-mix-${process.pid}.json`), key: "k" });
+    index.decide({ Artist: "Teminite", Title: "Live Mix", Mix: true }, "Trance");
+    assert.deepStrictEqual(index.guess({ Artist: "Teminite", Title: "Plunder" }, []), { genre: "", from: "" });
 });
