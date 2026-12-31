@@ -115,7 +115,8 @@
 }
 
 /* Genre switches in a song (marker-editor.js) */
-#genreNow { font: 400 13px 'Montserrat', sans-serif; color: #ddd; white-space: nowrap; }
+/* The same width for every name: a longer one may not push the buttons to the next line */
+#genreNow { flex: 1 1 70px; min-width: 0; overflow: hidden; text-overflow: ellipsis; font: 400 13px 'Montserrat', sans-serif; color: #ddd; white-space: nowrap; }
 #genreNow::before { content: ""; display: inline-block; width: 10px; height: 10px; margin-right: 6px; border-radius: 50%; background: var(--colour); }
 #genreNow[hidden], #markerPanel[hidden] { display: none; }
 /* Buttons that open a drawer below them */

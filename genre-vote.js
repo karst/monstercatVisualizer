@@ -45,8 +45,9 @@
         // After a marker (marker-editor.js) the song goes on in another genre; the list stays about the song itself
         const current = currentGenre();
         const now = el("genreNow");
-        now.hidden = current === song;
-        now.textContent = `Now: ${current.Color ? "custom colour" : current.Genre === "Default" ? "not set" : current.Genre}`;
+        now.hidden = !(song.Markers && song.Markers.length); // also there before the first switch, so that nothing moves
+        now.textContent = current.Color ? "Custom" : current.Genre === "Default" ? "Not set" : current.Genre;
+        now.title = `Now: ${now.textContent}`;
         now.style.setProperty("--colour", colorOf(current));
         unlockBtn.hidden = !(admin.active && info && info.locked && !song.Color);
         if (shownFor !== song.Audio) {
