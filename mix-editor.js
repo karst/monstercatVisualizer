@@ -3,7 +3,7 @@
 (() => {
     "use strict";
     const { isMix, songsOf, songAt, readName, nameOf, parseTracklist } = window.mixSongs;
-    const { clock, readClock, input, smallButton, editable } = window.markerTools;
+    const { showAddTime, clock, readClock, input, smallButton, editable } = window.markerTools;
     const edits = window.songEdits;
     const el = (id) => document.getElementById(id);
     const panel = el("mixPanel");
@@ -236,7 +236,7 @@
     el("mixFindBtn").addEventListener("click", () => search(missing()));
     el("mixSaveBtn").addEventListener("click", () => edits.save());
 
-    const addLabel = () => { el("mixAddBtn").textContent = `+ Add at ${clock(Math.floor(heardTime() * 10) / 10)}`; };
+    const addLabel = () => showAddTime(el("mixAddBtn"));
     setInterval(() => { if (!panel.hidden) { addLabel(); markNow(true); } }, 200);
     for (const name of ["songcolour", "admin", "tabshare", "livesource", "tracklist"]) document.addEventListener(name, show);
     for (const name of ["durationchange", "loadedmetadata", "loadstart"]) audioEl.addEventListener(name, show);

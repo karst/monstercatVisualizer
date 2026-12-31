@@ -144,6 +144,8 @@
 
 #markerTicks b { position: absolute; top: 50%; width: 2px; height: 9px; margin: 4px 0 0 -1px; background: #fff; }
 
+#markerAddBtn, #mixAddBtn { font-variant-numeric: tabular-nums; }
+
 /* The songs in a mix (mix-editor.js) */
 #mixPanel[hidden], #mixPasteRow[hidden], #mixActions[hidden], .link-check[hidden] { display: none; }
 #mixPanel .link-row { flex-wrap: wrap; }

@@ -297,7 +297,7 @@
     el("markerSaveBtn").addEventListener("click", save);
 
     // For mix-editor.js
-    window.markerTools = { clock, readClock, input, smallButton, editable };
+    window.markerTools = { showAddTime, clock, readClock, input, smallButton, editable };
     window.songEdits = {
         canEdit, canSave, setSongs, setStart, changed, save, say: sayIn,
         status: (id) => sayIn(id, drafts.has(song.Audio) ? "These changes are not saved for everyone yet." : "")
@@ -314,7 +314,13 @@
         changeColor(song);
     });
 
-    const addLabel = () => { el("markerAddBtn").textContent = `+ Add at ${clock(Math.floor(heardTime() * 10) / 10)}`; };
+    /** "+ Add at 1:04.2" while the time runs. As wide as the longest time in this song, so that the buttons next to it stay put. */
+    function showAddTime(button) {
+        const longest = `+ Add at ${clock(Math.floor(audioEl.duration || 0))}`.length;
+        button.style.minWidth = `calc(${longest}ch + 16px)`;
+        button.textContent = `+ Add at ${clock(Math.floor(heardTime() * 10) / 10)}`;
+    }
+    const addLabel = () => showAddTime(el("markerAddBtn"));
     setInterval(() => { if (!panel.hidden) addLabel(); }, 100);
     for (const name of ["songcolour", "admin", "tabshare", "livesource"]) document.addEventListener(name, show);
     for (const name of ["durationchange", "loadedmetadata"]) audioEl.addEventListener(name, drawTicks);
