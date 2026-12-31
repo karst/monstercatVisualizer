@@ -223,7 +223,8 @@ let barColor = [255, 255, 255, 0];
 // ---- RGB wheel ----
 
 // All colours in a circle that turns clockwise around the middle of the bars. The bars only reach into its top half.
-const WHEEL = "RGB"; // the name in the genre list
+const PASTEL = 0.6; // share of white
+const WHEELS = { RGB: [0, 0, 0, 1], "RGB Pastel": [255 * PASTEL, 255 * PASTEL, 255 * PASTEL, 1 - PASTEL] }; // by name in the genre list
 const WHEEL_SECONDS = 6; // for one turn
 const WHEEL_X = BARS_LEFT + ((BARS - 1) * BAR_PITCH + BAR_WIDTH) / 2;
 const WHEEL_STRETCH = 2.5; // the bars are much wider than high; this gives low bars more than one colour too
@@ -337,7 +338,7 @@ function changeColor(item) {
     const isNew = colored.Audio !== item.Audio;
     const markers = item.Markers || [];
     const stops = [item, ...markers];
-    const field = stops.map((stop) => (stop.Genre === WHEEL && !parseHex(stop.Color) ? [0, 0, 0, 1] : [...parseColor(colorOf(stop)), 0]));
+    const field = stops.map((stop) => (Object.hasOwn(WHEELS, stop.Genre) && !parseHex(stop.Color) ? WHEELS[stop.Genre] : [...parseColor(colorOf(stop)), 0]));
     colored = {
         Audio: item.Audio, markers, field,
         bars: stops.map((stop, i) => (settings.genreColorsActive || parseHex(stop.Color) ? field[i] : [255, 255, 255, 0]))
