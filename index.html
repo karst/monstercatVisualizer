@@ -97,14 +97,42 @@
                 <select id="trackSelect"
                     style="flex: 1; min-width: 0; max-width: 100%; padding: 8px 12px; font-size: 16px; font-family: 'Montserrat', sans-serif; font-weight: 400; color: #fff; background: rgba(28, 28, 28, 0.95); border: 1px solid rgba(255, 255, 255, 0.25); border-radius: 6px; cursor: pointer;">
                 </select>
-                <button id="editLinkBtn" type="button" hidden title="Change or remove this song from My links"
-                    style="padding: 7px 14px; font-size: 16px; font-family: 'Montserrat', sans-serif; font-weight: 400; color: #fff; background: rgba(28, 28, 28, 0.95); border: 1px solid rgba(255, 255, 255, 0.25); border-radius: 6px; cursor: pointer;">
+                <button id="editLinkBtn" type="button" hidden aria-expanded="false" aria-controls="linkPanel" title="Change or remove this song from My links"
+                    style="padding: 7px 14px; font-size: 16px; font-family: 'Montserrat', sans-serif; font-weight: 400; color: #fff; background: rgba(28, 28, 28, 0.95); border: 1px solid rgba(255, 255, 255, 0.25); border-radius: 6px; cursor: pointer; white-space: nowrap;">
                     Edit
+                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 9 7 7 7-7"></path></svg>
                 </button>
                 <button id="shareSongBtn" type="button" hidden title="Get a link that opens the visualizer with this song"
                     style="padding: 7px 14px; font-size: 16px; font-family: 'Montserrat', sans-serif; font-weight: 400; color: #fff; background: rgba(28, 28, 28, 0.95); border: 1px solid rgba(255, 255, 255, 0.25); border-radius: 6px; cursor: pointer; white-space: nowrap;">
                     Share song
                 </button>
+            </div>
+
+            <div id="linkPanel" class="link-panel" hidden>
+                <div id="linkUrlRow" class="link-row">
+                    <input id="linkUrl" type="url" placeholder="Paste a Google Drive, Dropbox or direct link" aria-label="Link to a song" autocomplete="off" />
+                    <button id="linkLoadBtn" type="button">Load</button>
+                </div>
+                <div id="linkDetails" class="link-details" hidden>
+                    <img id="linkCover" alt="Cover art" referrerpolicy="no-referrer" src="./cover/mcat.png" />
+                    <div class="link-fields">
+                        <input id="linkArtist" type="text" placeholder="Artist" aria-label="Artist" maxlength="200" />
+                        <input id="linkTitle" type="text" placeholder="Title" aria-label="Title" maxlength="200" />
+                        <input id="linkAdditional" type="text" placeholder="Additional (e.g. VIP, Remix)" aria-label="Additional" maxlength="200" />
+                        <select id="linkGenre" aria-label="Genre"></select>
+                    </div>
+                </div>
+                <div id="linkCoverRow" class="link-row" hidden>
+                    <input id="linkCoverUrl" type="url" placeholder="Own cover: paste a link to an image (optional)" aria-label="Link to a cover image" autocomplete="off" maxlength="2000" />
+                </div>
+                <div id="linkOwnActions" class="link-row" hidden>
+                    <button id="linkPlayBtn" type="button">Play</button>
+                    <button id="linkSaveBtn" type="button" title="Keeps your changes in this browser">Save</button>
+                    <button id="linkRemoveBtn" type="button" title="Removes the song from My links in this browser">Remove</button>
+                    <button id="linkShareBtn" type="button" hidden title="Adds the song to the list for everyone">Add for everyone</button>
+                </div>
+                <div id="linkStatus" class="link-status" role="status"></div>
+                <a id="extensionLink" href="./extension.html" target="_blank" rel="noopener" hidden style="font-size: 13px; color: #fff;">Fill in the names by themselves with a small extension</a>
             </div>
 
             <div id="shareRow" class="share-row" hidden>
@@ -147,33 +175,6 @@
                     <button id="markerSaveBtn" type="button" hidden>Save for everyone</button>
                 </div>
                 <div id="markerStatus" class="link-status" role="status"></div>
-            </div>
-
-            <div id="linkPanel" class="link-panel" hidden>
-                <div id="linkUrlRow" class="link-row">
-                    <input id="linkUrl" type="url" placeholder="Paste a Google Drive, Dropbox or direct link" aria-label="Link to a song" autocomplete="off" />
-                    <button id="linkLoadBtn" type="button">Load</button>
-                </div>
-                <div id="linkDetails" class="link-details" hidden>
-                    <img id="linkCover" alt="Cover art" referrerpolicy="no-referrer" src="./cover/mcat.png" />
-                    <div class="link-fields">
-                        <input id="linkArtist" type="text" placeholder="Artist" aria-label="Artist" maxlength="200" />
-                        <input id="linkTitle" type="text" placeholder="Title" aria-label="Title" maxlength="200" />
-                        <input id="linkAdditional" type="text" placeholder="Additional (e.g. VIP, Remix)" aria-label="Additional" maxlength="200" />
-                        <select id="linkGenre" aria-label="Genre"></select>
-                    </div>
-                </div>
-                <div id="linkCoverRow" class="link-row" hidden>
-                    <input id="linkCoverUrl" type="url" placeholder="Own cover: paste a link to an image (optional)" aria-label="Link to a cover image" autocomplete="off" maxlength="2000" />
-                </div>
-                <div id="linkOwnActions" class="link-row" hidden>
-                    <button id="linkPlayBtn" type="button">Play</button>
-                    <button id="linkSaveBtn" type="button" title="Keeps your changes in this browser">Save</button>
-                    <button id="linkRemoveBtn" type="button" title="Removes the song from My links in this browser">Remove</button>
-                    <button id="linkShareBtn" type="button" hidden title="Adds the song to the list for everyone">Add for everyone</button>
-                </div>
-                <div id="linkStatus" class="link-status" role="status"></div>
-                <a id="extensionLink" href="./extension.html" target="_blank" rel="noopener" hidden style="font-size: 13px; color: #fff;">Fill in the names by themselves with a small extension</a>
             </div>
 
             <form id="musicPanel" class="link-panel" hidden>

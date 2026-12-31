@@ -13,6 +13,8 @@
     let genreChosen = false; // chosen by the visitor, so the search leaves it alone
 
     let current = null; // { src, audio, cover, coverLink, coverFixed } of the loaded link
+    let openedBy = ""; // the button that opened the panel: "link", "edit", or "" when it is closed
+    let touched = false; // something in the panel was changed and not saved yet
     let lookups = 0;
     let lookupTimer = null;
     let coverTimer = null;
@@ -72,9 +74,9 @@
     }
     document.addEventListener("tracklist", showLinks);
 
-    // "Edit" next to the track list is there while one of your own links is playing
+    // "Edit" next to the track list is there while one of your own links is playing, and always while it can close its drawer
     function showEditButton() {
-        el("editLinkBtn").hidden = !song || !(savedLink(song.Audio) || (tabShare.active && tabShare.isTab(song.Audio)));
+        el("editLinkBtn").hidden = openedBy !== "edit" && (!song || !(savedLink(song.Audio) || (tabShare.active && tabShare.isTab(song.Audio))));
     }
     document.addEventListener("tabshare", () => {
         showEditButton();
@@ -84,7 +86,11 @@
             status("Sharing has stopped.");
         }
     });
-    audioEl.addEventListener("loadstart", showEditButton);
+    audioEl.addEventListener("loadstart", () => {
+        // Another song: the drawer of the previous one closes, unless you were still typing in it
+        if (openedBy === "edit" && !(current && (touched || isPlaying(current.audio)))) setOpen("");
+        showEditButton();
+    });
 
     select.addEventListener("change", () => {
         const match = /^link:(\d+)$/.exec(select.value);
@@ -163,17 +169,22 @@
     }
 
     el("openLinkBtn").addEventListener("click", () => {
-        panel.hidden = !panel.hidden;
-        el("openLinkBtn").setAttribute("aria-expanded", String(!panel.hidden));
-        if (!panel.hidden) {
-            if (current && isTab()) closeDetails();
-            setTabMode(false);
-            if (!current) picker.fill(settings.genreColors);
-            el("linkUrl").focus();
+        if (openedBy === "link") return setOpen("");
+        if (openedBy === "edit" || (current && (current.editing || isTab()))) {
+            closeDetails();
+            status("");
         }
+        setOpen("link");
+        setTabMode(false);
+        el("linkUrl").focus();
     });
 
     el("editLinkBtn").addEventListener("click", () => {
+        if (openedBy === "edit") {
+            setOpen("");
+            return el("editLinkBtn").blur(); // lets the menu fade out again
+        }
+        if (touched && current && current.editing && isPlaying(current.audio)) return setOpen("edit"); // go on where you were
         const entry = song && savedLink(song.Audio);
         if (entry) edit(entry);
         else if (tabShare.active) editTab();
@@ -186,17 +197,22 @@
         el("extensionLink").hidden = !on || tabShare.hasExtension;
     }
 
-    function openPanel() {
-        panel.hidden = false;
-        el("openLinkBtn").setAttribute("aria-expanded", "true");
-        if (!current) picker.fill(settings.genreColors);
+    function setOpen(by) {
+        openedBy = by;
+        panel.hidden = !by;
+        el("openLinkBtn").setAttribute("aria-expanded", String(by === "link"));
+        el("editLinkBtn").setAttribute("aria-expanded", String(by === "edit"));
+        if (by && !current) picker.fill(settings.genreColors);
+        showEditButton();
     }
+    for (const name of ["input", "change"]) panel.addEventListener(name, () => { touched = true; });
 
     function editTab() {
-        openPanel();
+        setOpen("edit");
         setTabMode(true);
         const named = song.Title ? song : null;
         showDetails("", song.Audio, named ? { artist: song.Artist, title: song.Title } : {}, named);
+        current.editing = true;
         el("linkShareBtn").hidden = true;
         fields.artist.focus();
     }
@@ -229,6 +245,7 @@
         if (newCover) switchCover(entry.Cover);
         if (coverTimer) ownCover();
         if (lookupTimer) lookup();
+        touched = false;
         status("On screen. For the next song, press Edit and change the names.");
         document.activeElement.blur();
     }
@@ -314,14 +331,13 @@
     window.linkPanel = {
         showFound,
         close() {
-            panel.hidden = true;
-            el("openLinkBtn").setAttribute("aria-expanded", "false");
+            setOpen("");
         },
         say: (text, isError) => status(text, isError),
         /** Shows a message about sharing a tab, in an otherwise empty panel. */
         message(text, isError) {
             closeDetails();
-            openPanel();
+            setOpen("link");
             setTabMode(true);
             status(text, isError);
         },
@@ -330,11 +346,12 @@
 
     /** Opens the panel with a saved song, to change or remove it. */
     function edit(entry) {
-        openPanel();
+        setOpen("edit");
         setTabMode(false);
         const src = sourceOf(entry.Audio);
         el("linkUrl").value = src;
         showDetails(src, entry.Audio, { artist: entry.Artist, title: entry.Title }, entry);
+        current.editing = true;
     }
 
     const sourceOf = (audio) => {
@@ -362,6 +379,7 @@
         clearTimeout(coverTimer);
         lookupTimer = coverTimer = null;
         current = null;
+        touched = false;
         for (const id of ["linkDetails", "linkCoverRow", "linkOwnActions"]) el(id).hidden = true;
         el("linkUrl").value = "";
     }
@@ -514,6 +532,7 @@
         lookupTimer = coverTimer = null;
         lookups++; // a search for the previous song no longer counts
         current = { src, audio, cover: "", coverLink: "", coverFixed: false };
+        touched = false;
         fields.artist.value = found.artist || "";
         fields.title.value = found.title || "";
         fields.additional.value = (known && known.Additional) || "";
@@ -674,6 +693,7 @@
         if (coverTimer) ownCover();
         if (lookupTimer) lookup();
         askRemove(false);
+        touched = false;
         status("Saved in this browser.");
         document.activeElement.blur();
     });
