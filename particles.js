@@ -20,6 +20,8 @@ const cloudCtx = cloudCanvas.getContext('2d');
 const greySprite = document.createElement('canvas');
 const colorSprite = document.createElement('canvas');
 let colorSpriteColor = '';
+let colorSpriteTime = 0;
+const CLOUD_COLOR_MS = 200; // clouds are so faint that a colour that keeps changing needs only a few steps per second
 
 // One pre-drawn dot, much cheaper than a circle path per particle
 const DOT_RADIUS = 3;
@@ -155,7 +157,10 @@ function drawCloudCanvas() {
     cloudCtx.clearRect(0, 0, cloudCanvas.width, cloudCanvas.height);
     cloudCtx.globalCompositeOperation = 'lighter';
     cloudCtx.globalAlpha = CLOUD_OPACITY;
-    if (colorSpriteColor !== particleColor) drawCloudSprite(colorSprite, colorSpriteColor = particleColor);
+    if (colorSpriteColor !== particleColor && performance.now() - colorSpriteTime > CLOUD_COLOR_MS) {
+        drawCloudSprite(colorSprite, colorSpriteColor = particleColor);
+        colorSpriteTime = performance.now();
+    }
     for (const c of clouds) {
         const size = c.radius * 2 * CLOUD_SCALE;
         cloudCtx.drawImage(c.grey ? greySprite : colorSprite, (c.x - c.radius) * CLOUD_SCALE, (c.y - c.radius) * CLOUD_SCALE, size, size);

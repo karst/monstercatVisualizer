@@ -130,7 +130,7 @@
 
         let size = 0;
         let sideShape, image, pixels, words, firstRow;
-        let bokehSprite, sparkSprite, sideSprite, tinted = "";
+        let bokehSprite, sparkSprite, sideSprite, tinted = "", tintedColor = null, lastKey = "";
         const cycle = new Float64Array(GRAINS).fill(-1);
         const g1 = new Float32Array(GRAINS), g4 = new Float32Array(GRAINS), g6 = new Float32Array(GRAINS), dark = new Uint8Array(GRAINS);
 
@@ -153,8 +153,13 @@
         function updateColor(value) {
             color = value.map((v) => v / 255);
             const key = rgb(color);
+            const settled = key === lastKey;
+            lastKey = key;
             if (tinted === key) return;
+            // While the colour keeps changing, the sprites follow in small steps: tinting the side glow is a lot of work
+            if (tinted && !settled && color.every((v, c) => Math.abs(v - tintedColor[c]) < 0.08)) return;
             tinted = key;
+            tintedColor = color;
             const [r, g, b] = color;
             bokehSprite = tint(bokehSprite, bokehShape, rgb([r * 0.55, g * 0.5 + 0.1, b * 0.9]));
             sparkSprite = tint(sparkSprite, sparkShape, rgb([0.8 + 0.2 * r, 0.8 + 0.2 * g, 0.8 + 0.2 * b]));

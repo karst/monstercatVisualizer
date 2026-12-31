@@ -229,14 +229,47 @@ const WHEEL_SECONDS = 6; // for one turn
 const WHEEL_X = BARS_LEFT + ((BARS - 1) * BAR_PITCH + BAR_WIDTH) / 2;
 const WHEEL_STRETCH = 2.5; // the bars are much wider than high; this gives low bars more than one colour too
 const RAINBOW = [[255, 0, 0], [255, 255, 0], [0, 255, 0], [0, 255, 255], [0, 0, 255], [255, 0, 255]];
+const WHEEL_STEPS = 180; // the wheel turns in steps of 2 degrees, 30 per second: too small to see, and half the work
 let wheelTurn = 0; // 0-1
 
-/** The colour of the wheel at a distance from its middle, in stage units. */
-function wheelAt(dx, dy) {
-    const place = Math.atan2(dy * WHEEL_STRETCH, dx) / (2 * Math.PI) - wheelTurn;
+/** Where a spot is on the wheel, 0-1. dx and dy: the distance from its middle, in stage units. */
+const wheelPlace = (dx, dy) => Math.atan2(dy * WHEEL_STRETCH, dx) / (2 * Math.PI);
+
+function rainbowAt(place) {
     const step = (place - Math.floor(place)) * 6;
     const from = Math.floor(step) % 6;
     return RAINBOW[from].map((v, i) => v + (RAINBOW[(from + 1) % 6][i] - v) * (step - Math.floor(step)));
+}
+const wheelAt = (dx, dy) => rainbowAt(wheelPlace(dx, dy) - wheelTurn);
+
+// The part of the wheel behind the bars as a tiny picture: one pixel wide per bar, stretched when it is drawn. The
+// browser smooths the pixels. A real gradient would have to be worked out again for every bar in every frame.
+const STRIP_ROWS = 32;
+const STRIP_HEIGHT = 512; // stage units, more than the longest bar
+const RAINBOW_SIZE = 1024;
+const rainbow = Float32Array.from({ length: RAINBOW_SIZE * 3 }, (_, i) => rainbowAt(Math.floor(i / 3) / RAINBOW_SIZE)[i % 3]);
+const strip = document.createElement("canvas");
+strip.width = BARS;
+strip.height = STRIP_ROWS;
+const stripCtx = strip.getContext("2d");
+const stripImage = stripCtx.createImageData(BARS, STRIP_ROWS);
+const stripPlaces = Float32Array.from({ length: BARS * STRIP_ROWS }, (_, i) => wheelPlace(
+    BARS_LEFT + (i % BARS) * BAR_PITCH + BAR_WIDTH / 2 - WHEEL_X,
+    -STRIP_HEIGHT * (1 - (Math.floor(i / BARS) + 0.5) / STRIP_ROWS)));
+let stripShows = "";
+
+function updateStrip(color) {
+    const shows = `${wheelTurn},${color}`;
+    if (shows === stripShows) return;
+    stripShows = shows;
+    const { data } = stripImage;
+    for (let i = 0, p = 0; i < stripPlaces.length; i++, p += 4) {
+        const place = stripPlaces[i] - wheelTurn;
+        const from = Math.floor((place - Math.floor(place)) * RAINBOW_SIZE) % RAINBOW_SIZE * 3;
+        for (let c = 0; c < 3; c++) data[p + c] = color[c] + rainbow[from + c] * color[3];
+        data[p + 3] = 255;
+    }
+    stripCtx.putImageData(stripImage, 0, 0);
 }
 
 /** The final [red, green, blue] of a colour at a place on the wheel. Straight up by default. */
@@ -277,30 +310,18 @@ function drawBars(ctx, levels) {
         lengths[i] = SpaceBar.barLength(i % 2 ? (levels[x] + levels[x + 1]) / 2 : levels[x]);
         drawBarShadow(ctx, BARS_LEFT + i * BAR_PITCH, lengths[i]);
     }
-    const wheel = barColor[3];
-    const conic = wheel > 0 && typeof ctx.createConicGradient === "function";
-    if (wheel < 1 || !conic) {
-        const plain = conic ? css(barColor.slice(0, 3).map((v) => v / (1 - wheel))) : css(onWheel(barColor));
-        ctx.fillStyle = plain;
+    if (barColor[3]) {
+        updateStrip(barColor);
         for (let i = 0; i < BARS; i++) {
-            const x = BARS_LEFT + i * BAR_PITCH;
-            // Older browsers, like those in some TVs: one colour per bar
-            if (wheel && !conic) ctx.fillStyle = css(onWheel(barColor, x + BAR_WIDTH / 2 - WHEEL_X, -lengths[i] / 2));
-            ctx.fillRect(x, BARS_BOTTOM - lengths[i], BAR_WIDTH, lengths[i]);
+            const part = Math.min(1, lengths[i] / STRIP_HEIGHT) * STRIP_ROWS;
+            if (part > 0) ctx.drawImage(strip, i, STRIP_ROWS - part, 1, part, BARS_LEFT + i * BAR_PITCH, BARS_BOTTOM - lengths[i], BAR_WIDTH, lengths[i]);
         }
+        return;
     }
-    if (!conic) return;
-    ctx.save();
-    ctx.globalAlpha = wheel;
-    ctx.translate(WHEEL_X, BARS_BOTTOM);
-    ctx.scale(1, 1 / WHEEL_STRETCH);
-    const circle = ctx.createConicGradient(wheelTurn * 2 * Math.PI, 0, 0);
-    [...RAINBOW, RAINBOW[0]].forEach((color, i) => circle.addColorStop(i / 6, css(color)));
-    ctx.fillStyle = circle;
+    ctx.fillStyle = css(barColor.slice(0, 3));
     for (let i = 0; i < BARS; i++) {
-        ctx.fillRect(BARS_LEFT + i * BAR_PITCH - WHEEL_X, -lengths[i] * WHEEL_STRETCH, BAR_WIDTH, lengths[i] * WHEEL_STRETCH);
+        ctx.fillRect(BARS_LEFT + i * BAR_PITCH, BARS_BOTTOM - lengths[i], BAR_WIDTH, lengths[i]);
     }
-    ctx.restore();
 }
 
 function parseColor(color) {
@@ -353,6 +374,17 @@ function changeColor(item) {
 /** The song itself, or the marker that has been reached: what gives the colour now. */
 const currentGenre = () => colored.markers[shownMarker] || song;
 
+// Every star line has the colour of its own place on the wheel, from a list that is made once
+const LINE_COLORS = 90;
+let lineColors = [];
+let linesFor = "";
+let wheelTime = 0;
+function lineColor(x, y) {
+    const scale = 1920 / FIELD_WIDTH; // from the units of the field to those of the bars
+    const place = wheelPlace(x * scale - WHEEL_X, y * scale - BARS_BOTTOM) - wheelTurn;
+    return lineColors[Math.floor((place - Math.floor(place)) * LINE_COLORS) % LINE_COLORS];
+}
+
 function updateColors(dt) {
     const time = heardTime();
     const { from, to, mix } = mixAt(colored.markers, time);
@@ -365,11 +397,14 @@ function updateColors(dt) {
         fieldColor = mixColors(changeFrom.field, fieldColor, changeTime);
         if (changeTime >= 1) changeFrom = null;
     }
-    wheelTurn = (wheelTurn + dt / WHEEL_SECONDS) % 1;
+    wheelTime = (wheelTime + dt / WHEEL_SECONDS) % 1;
+    wheelTurn = Math.floor(wheelTime * WHEEL_STEPS) / WHEEL_STEPS;
     particleColor = css(onWheel(fieldColor));
-    // Every star line has the colour of its own place on the wheel
-    const scale = 1920 / FIELD_WIDTH; // from the units of the field to those of the bars
-    lineColorAt = fieldColor[3] ? (x, y) => css(onWheel(fieldColor, x * scale - WHEEL_X, y * scale - BARS_BOTTOM)) : null;
+    lineColorAt = fieldColor[3] ? lineColor : null;
+    if (lineColorAt && String(fieldColor) !== linesFor) {
+        linesFor = String(fieldColor);
+        lineColors = Array.from({ length: LINE_COLORS }, (_, i) => css(rainbowAt(i / LINE_COLORS).map((v, c) => fieldColor[c] + v * fieldColor[3])));
+    }
     if (from !== shownMarker) {
         shownMarker = from;
         document.dispatchEvent(new Event("songcolour"));
