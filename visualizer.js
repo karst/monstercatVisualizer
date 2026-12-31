@@ -216,7 +216,32 @@ const BARS_LEFT = 176;
 const BARS_BOTTOM = 543;
 const SHADOW_PAD = 12;
 
-let barColor = [255, 255, 255];
+// A colour here is [red, green, blue, wheel]. The last one is the share of the RGB wheel, from 0 to 1. The first three
+// are already lowered by that share, so that colours and wheel can fade into each other: see onWheel().
+let barColor = [255, 255, 255, 0];
+
+// ---- RGB wheel ----
+
+// All colours in a circle that turns clockwise around the middle of the bars. The bars only reach into its top half.
+const WHEEL = "RGB"; // the name in the genre list
+const WHEEL_SECONDS = 6; // for one turn
+const WHEEL_X = BARS_LEFT + ((BARS - 1) * BAR_PITCH + BAR_WIDTH) / 2;
+const WHEEL_STRETCH = 2.5; // the bars are much wider than high; this gives low bars more than one colour too
+const RAINBOW = [[255, 0, 0], [255, 255, 0], [0, 255, 0], [0, 255, 255], [0, 0, 255], [255, 0, 255]];
+let wheelTurn = 0; // 0-1
+
+/** The colour of the wheel at a distance from its middle, in stage units. */
+function wheelAt(dx, dy) {
+    const place = Math.atan2(dy * WHEEL_STRETCH, dx) / (2 * Math.PI) - wheelTurn;
+    const step = (place - Math.floor(place)) * 6;
+    const from = Math.floor(step) % 6;
+    return RAINBOW[from].map((v, i) => v + (RAINBOW[(from + 1) % 6][i] - v) * (step - Math.floor(step)));
+}
+
+/** The final [red, green, blue] of a colour at a place on the wheel. Straight up by default. */
+const onWheel = (color, dx = 0, dy = -1) => (color[3] ? wheelAt(dx, dy).map((v, i) => color[i] + v * color[3]) : color.slice(0, 3));
+
+const css = (color) => `rgb(${color.map(Math.round).join(",")})`;
 
 // Soft shadow behind a bar, drawn once and stretched to the bar's length
 const shadowSprite = document.createElement("canvas");
@@ -251,10 +276,30 @@ function drawBars(ctx, levels) {
         lengths[i] = SpaceBar.barLength(i % 2 ? (levels[x] + levels[x + 1]) / 2 : levels[x]);
         drawBarShadow(ctx, BARS_LEFT + i * BAR_PITCH, lengths[i]);
     }
-    ctx.fillStyle = `rgb(${barColor.map(Math.round).join(",")})`;
-    for (let i = 0; i < BARS; i++) {
-        ctx.fillRect(BARS_LEFT + i * BAR_PITCH, BARS_BOTTOM - lengths[i], BAR_WIDTH, lengths[i]);
+    const wheel = barColor[3];
+    const conic = wheel > 0 && typeof ctx.createConicGradient === "function";
+    if (wheel < 1 || !conic) {
+        const plain = conic ? css(barColor.slice(0, 3).map((v) => v / (1 - wheel))) : css(onWheel(barColor));
+        ctx.fillStyle = plain;
+        for (let i = 0; i < BARS; i++) {
+            const x = BARS_LEFT + i * BAR_PITCH;
+            // Older browsers, like those in some TVs: one colour per bar
+            if (wheel && !conic) ctx.fillStyle = css(onWheel(barColor, x + BAR_WIDTH / 2 - WHEEL_X, -lengths[i] / 2));
+            ctx.fillRect(x, BARS_BOTTOM - lengths[i], BAR_WIDTH, lengths[i]);
+        }
     }
+    if (!conic) return;
+    ctx.save();
+    ctx.globalAlpha = wheel;
+    ctx.translate(WHEEL_X, BARS_BOTTOM);
+    ctx.scale(1, 1 / WHEEL_STRETCH);
+    const circle = ctx.createConicGradient(wheelTurn * 2 * Math.PI, 0, 0);
+    [...RAINBOW, RAINBOW[0]].forEach((color, i) => circle.addColorStop(i / 6, css(color)));
+    ctx.fillStyle = circle;
+    for (let i = 0; i < BARS; i++) {
+        ctx.fillRect(BARS_LEFT + i * BAR_PITCH - WHEEL_X, -lengths[i] * WHEEL_STRETCH, BAR_WIDTH, lengths[i] * WHEEL_STRETCH);
+    }
+    ctx.restore();
 }
 
 function parseColor(color) {
@@ -266,7 +311,7 @@ function parseColor(color) {
 
 const { markerAt, mixAt } = window.genreMarkers;
 const CHANGE_SECONDS = 1; // for a change by hand, or a genre that was found while the song plays
-let fieldColor = [255, 255, 255]; // of the stars and the soda
+let fieldColor = [255, 255, 255, 0]; // of the stars and the soda
 let colored = { Audio: null, markers: [], bars: [barColor], field: [fieldColor] }; // the song that gives the colour
 let shownMarker = -1;
 let changeFrom = null; // { bars, field }: the colours before that change
@@ -292,10 +337,10 @@ function changeColor(item) {
     const isNew = colored.Audio !== item.Audio;
     const markers = item.Markers || [];
     const stops = [item, ...markers];
-    const field = stops.map((stop) => parseColor(colorOf(stop)));
+    const field = stops.map((stop) => (stop.Genre === WHEEL && !parseHex(stop.Color) ? [0, 0, 0, 1] : [...parseColor(colorOf(stop)), 0]));
     colored = {
         Audio: item.Audio, markers, field,
-        bars: stops.map((stop, i) => (settings.genreColorsActive || parseHex(stop.Color) ? field[i] : [255, 255, 255]))
+        bars: stops.map((stop, i) => (settings.genreColorsActive || parseHex(stop.Color) ? field[i] : [255, 255, 255, 0]))
     };
     changeFrom = isNew ? null : { bars: barColor, field: fieldColor };
     changeTime = 0;
@@ -319,7 +364,11 @@ function updateColors(dt) {
         fieldColor = mixColors(changeFrom.field, fieldColor, changeTime);
         if (changeTime >= 1) changeFrom = null;
     }
-    particleColor = `rgb(${fieldColor.map(Math.round).join(",")})`;
+    wheelTurn = (wheelTurn + dt / WHEEL_SECONDS) % 1;
+    particleColor = css(onWheel(fieldColor));
+    // Every star line has the colour of its own place on the wheel
+    const scale = 1920 / FIELD_WIDTH; // from the units of the field to those of the bars
+    lineColorAt = fieldColor[3] ? (x, y) => css(onWheel(fieldColor, x * scale - WHEEL_X, y * scale - BARS_BOTTOM)) : null;
     if (from !== shownMarker) {
         shownMarker = from;
         document.dispatchEvent(new Event("songcolour"));
@@ -394,7 +443,7 @@ function frame(now) {
 
     if (background === "soda") {
         soda = soda || Soda.createSoda();
-        soda.draw(stageCtx, dt, fieldColor, player.spaceBar.bands());
+        soda.draw(stageCtx, dt, onWheel(fieldColor), player.spaceBar.bands());
     } else if (settings.particles) {
         // Capped, so returning to a background tab does not spawn a burst
         updateField(Math.min(dt * 1000, 100));

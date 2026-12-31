@@ -35,6 +35,7 @@ let lines = [];
 let clouds = [];
 
 let particleColor = '#FFFFFF'; // visualizer.js sets it every frame; everything on screen follows
+let lineColorAt = null; // (x, y) => colour, when it depends on the place
 let animationSpeed = 3;
 
 const baseParticleSpawnInterval = 100;
@@ -208,6 +209,7 @@ function drawField(ctx) {
     ctx.lineWidth = 2;
     ctx.strokeStyle = particleColor;
     for (const line of lines) {
+        if (lineColorAt) ctx.strokeStyle = lineColorAt(line.x, line.y);
         ctx.beginPath();
         ctx.moveTo(line.x, line.y);
         ctx.lineTo(line.x + line.dx, line.y + line.dy);

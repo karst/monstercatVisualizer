@@ -21,6 +21,7 @@ There are two backgrounds, switched in the menu: *Stars*, and *Soda*, a port of 
 - **Genre** in the menu shows the song that is playing in the colour of another genre, only for you. *Place vote* sends it in as the right genre. Three matching votes change it for everyone. A choice by the admin is final, until the admin presses *Allow votes*.
 - New songs get a genre from earlier votes for that song, then from the Monstercat and NCS wikis on Fandom, then from other songs of the artist, then from MusicBrainz and iTunes. Electronic music without a known subgenre becomes *Electronic*. Votes are kept in `genre-votes.json`, without addresses of visitors.
 - **Switches** next to the genre opens a drawer that lets a song go on in the colour of another genre, or in your own colour, from a certain moment. The fade is done exactly on that moment and takes 1 second, or anything from 0 to 10. The start of the song is always there, without a fade. You can add as many as you like. The admin saves them for everyone; for your own links they are kept in your browser. *Share song* sends them along. A shared tab and Music Assistant do not have them.
+- **RGB** in the genre list is a colour wheel that turns around the middle of the bars, so you see its top half. It works like a genre, also as a switch in a song.
 - Every genre has its own colour. Choose *Custom colour* in the genre list to give a song its own, as a code like `#FF8800`.
 
 # Install

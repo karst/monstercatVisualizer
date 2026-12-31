@@ -17,6 +17,6 @@ test("the additional text is part of the name in the list", () => {
 });
 
 test("new genres are added, and a colour in settings.js wins", () => {
-    assert.deepStrictEqual(withNewGenres({ Default: "#FFFFFF" }), { Default: "#FFFFFF", Garage: "#DD51DD" });
+    assert.deepStrictEqual(withNewGenres({ Default: "#FFFFFF" }), { Default: "#FFFFFF", Garage: "#DD51DD", RGB: "#FF00C8" });
     assert.strictEqual(withNewGenres({ Garage: "#123456" }).Garage, "#123456");
 });

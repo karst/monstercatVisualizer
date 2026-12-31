@@ -116,6 +116,7 @@ function createGenreIndex({ file, key, now = Date.now }) {
     /** Guesses a genre: from votes for this song, then from other songs of the artist. */
     function guess(song, list) {
         const real = (genre) => genre && genre !== "Default";
+        const says = (genre) => real(genre) && genre !== "RGB"; // a look for one song, it says nothing about the artist
         const known = (entry) => entry.genre || (leader(count(entry.votes)) || {}).genre;
         const k = songKey(song);
         const shared = list.find((item) => songKey(item) === k);
@@ -130,7 +131,7 @@ function createGenreIndex({ file, key, now = Date.now }) {
         const artists = makers(song);
         const total = {};
         const add = (item, genre) => {
-            if (real(genre) && makers(item).some((name) => artists.includes(name))) total[genre] = (total[genre] || 0) + 1;
+            if (says(genre) && makers(item).some((name) => artists.includes(name))) total[genre] = (total[genre] || 0) + 1;
         };
         const listed = new Set(list.map(songKey));
         list.forEach((item) => add(item, item.Genre));

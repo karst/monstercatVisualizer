@@ -4,7 +4,8 @@
     const CUSTOM = "__custom";
 
     // Genres that Monstercat added later. They work without changing settings.js; a colour in settings.js wins.
-    const NEW_GENRES = { Garage: "#DD51DD" };
+    // RGB is no real genre: the visualizer draws it as a turning colour wheel. Its colour here is for places that show one colour.
+    const NEW_GENRES = { Garage: "#DD51DD", RGB: "#FF00C8" };
     const withNewGenres = (genreColors) => ({ ...genreColors, ...Object.fromEntries(Object.entries(NEW_GENRES).filter(([name]) => !(name in genreColors))) });
     if (typeof settings !== "undefined" && settings.genreColors) settings.genreColors = withNewGenres(settings.genreColors);
 
