@@ -125,7 +125,17 @@
         return picker;
     }
 
-    const api = { createGenrePicker, parseHex, trackLabel, withNewGenres, matchGenre, isElectronic };
+    // A song without a cover shows the logo, in the colour of its genre. In the song list that is still cover/mcat.png.
+    const LOGO = "./logo.png"; // white on transparent
+    const coverSource = (cover) => (!cover || /(^|\/)cover\/mcat\.png$/.test(cover) ? LOGO : cover);
+    const isLogo = (image) => (image.getAttribute("src") || "").endsWith("/logo.png");
+    /** The colour behind the logo. White and other very light colours get darker, or the logo would disappear. */
+    function logoColor(rgb) {
+        const dim = Math.min(1, 193 / Math.max(1, Math.min(...rgb)));
+        return `rgb(${rgb.map((v) => Math.round(v * dim)).join(",")})`;
+    }
+
+    const api = { coverSource, isLogo, logoColor, createGenrePicker, parseHex, trackLabel, withNewGenres, matchGenre, isElectronic };
     if (typeof module !== "undefined" && module.exports) module.exports = api;
     else Object.assign(root, api);
 })(typeof window !== "undefined" ? window : globalThis);

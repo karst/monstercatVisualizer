@@ -387,6 +387,16 @@ function lineColor(x, y) {
     return lineColors[Math.floor((place - Math.floor(place)) * LINE_COLORS) % LINE_COLORS];
 }
 
+// The logo that songs without a cover have, see genre-picker.js
+const coverImages = [document.getElementById("cover"), document.getElementById("coverNew")];
+function paintLogo(color) {
+    for (const image of coverImages) {
+        const wanted = isLogo(image) ? color : "";
+        if (image.dataset.color === wanted) continue;
+        image.dataset.color = image.style.backgroundColor = wanted;
+    }
+}
+
 function updateColors(dt) {
     const time = heardTime();
     const { from, to, mix } = mixAt(colored.markers, time);
@@ -402,6 +412,7 @@ function updateColors(dt) {
     wheelTime = (wheelTime + dt / WHEEL_SECONDS) % 1;
     wheelTurn = Math.floor(wheelTime * WHEEL_STEPS) / WHEEL_STEPS;
     particleColor = css(onWheel(fieldColor));
+    paintLogo(logoColor(onWheel(fieldColor)));
     lineColorAt = fieldColor[3] ? lineColor : null;
     if (lineColorAt && String(fieldColor) !== linesFor) {
         linesFor = String(fieldColor);

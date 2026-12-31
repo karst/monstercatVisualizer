@@ -389,7 +389,13 @@
     function setCover(url, link = "") {
         current.cover = url;
         current.coverLink = link;
-        el("linkCover").src = url || NO_COVER;
+        el("linkCover").src = coverSource(url);
+        paintCover();
+    }
+    /** The logo has the colour of the genre that is chosen here. */
+    function paintCover() {
+        const cover = el("linkCover");
+        cover.style.backgroundColor = isLogo(cover) ? logoColor(parseColor(colorOf({ Genre: picker.genre, Color: picker.colour }))) : "";
     }
 
     // Share links of Drive and Dropbox open a web page; this gives the image itself
@@ -565,6 +571,7 @@
     // Shows a new genre or colour right away when this song is playing
     function genreChanged() {
         genreChosen = true;
+        paintCover();
         if (!current || !picker.valid || !song || fileKey(song.Audio) !== fileKey(current.audio)) return;
         updatePlaying(song, { Genre: picker.genre, Color: picker.colour || undefined });
     }
@@ -576,6 +583,7 @@
             updatePlaying(song, { Genre: genre, Color: colour || undefined });
             if (!current || !isPlaying(current.audio)) return;
             picker.set(genre, colour);
+            paintCover();
             genreChosen = true;
         },
         setMarkers(markers) {
@@ -623,6 +631,7 @@
             const found = await findGenre({ artist, title, additional: fields.additional.value.trim() }, knownGenres(), web);
             if (!found || !stillWanted() || !wantsGenre() || found === picker.genre) return;
             picker.set(found);
+            paintCover();
             if (onScreen()) updatePlaying(song, { Genre: found });
         }
         await Promise.allSettled([cover(), genre()]); // nothing found: it stays as it is

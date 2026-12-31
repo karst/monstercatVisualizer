@@ -170,9 +170,9 @@ async function switchCover(url) {
     let cover = document.getElementById("cover");
     let coverNew = document.getElementById("coverNew");
     coverNew.onerror = () => {
-        if (!coverNew.src.endsWith("/cover/mcat.png")) coverNew.src = "./cover/mcat.png";
+        if (!isLogo(coverNew)) coverNew.src = coverSource("");
     };
-    coverNew.src = url;
+    coverNew.src = coverSource(url);
 
     // if new cover is loaded
     coverNew.onload = async () => {

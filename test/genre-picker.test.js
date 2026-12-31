@@ -20,3 +20,12 @@ test("new genres are added, and a colour in settings.js wins", () => {
     assert.deepStrictEqual(withNewGenres({ Default: "#FFFFFF" }), { Default: "#FFFFFF", Garage: "#DD51DD", RGB: "#FF00C8", "RGB Pastel": "#FFA8E4" });
     assert.strictEqual(withNewGenres({ Garage: "#123456" }).Garage, "#123456");
 });
+
+test("the logo stands in for a missing cover, and stays visible on light colours", () => {
+    const { coverSource, logoColor } = require("../genre-picker.js");
+    for (const none of ["", undefined, "./cover/mcat.png"]) assert.strictEqual(coverSource(none), "./logo.png");
+    assert.strictEqual(coverSource("https://x.com/a.jpg"), "https://x.com/a.jpg");
+    assert.strictEqual(logoColor([242, 25, 4]), "rgb(242,25,4)");
+    assert.strictEqual(logoColor([255, 255, 255]), "rgb(193,193,193)"); // the gray it always had
+    assert.strictEqual(logoColor([0, 0, 0]), "rgb(0,0,0)");
+});

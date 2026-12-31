@@ -23,6 +23,7 @@ There are two backgrounds, switched in the menu: *Stars*, and *Soda*, a port of 
 - **Switches** next to the genre opens a drawer that lets a song go on in the colour of another genre, or in your own colour, from a certain moment. The fade is done exactly on that moment and takes 1 second, or anything from 0 to 10. The start of the song is always there, without a fade. You can add as many as you like. The admin saves them for everyone; for your own links they are kept in your browser. *Share song* sends them along. A shared tab and Music Assistant do not have them.
 - **Mixes**: a file of 15 minutes or longer counts as a mix; the checkbox *This is a mix* changes that, when uploading and in Edit. A mix gets a **Songs** button. Paste a tracklist there (also one copied from YouTube) or add songs one by one. The screen then shows the song you hear, with its own cover, in the colour of its genre. *No switch* leaves the colour alone. Saving works like the genre switches.
 - **RGB** in the genre list is a colour wheel that turns around the middle of the bars, so you see its top half. **RGB Pastel** is the same in soft colours. They work like a genre, also as a switch in a song.
+- A song without a cover shows the logo (`logo.png`) in the colour of its genre.
 - Every genre has its own colour. Choose *Custom colour* in the genre list to give a song its own, as a code like `#FF8800`.
 
 # Install

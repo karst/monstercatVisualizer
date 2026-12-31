@@ -148,8 +148,9 @@
         el("artist").textContent = names.Artist || "Unknown artist";
         el("title").textContent = names.Title + (names.Additional ? ` (${names.Additional})` : "");
         const own = myLinks().find((item) => item.Audio === song.Audio);
-        const cover = names.Cover || song.Cover || (own && own.Cover) || "./cover/mcat.png";
+        const cover = coverSource(names.Cover || song.Cover || (own && own.Cover));
         if (el("cover").getAttribute("src") !== cover) el("cover").src = cover;
+        el("cover").style.background = logoColor([r, g, b]); // only seen behind the logo
         el("coverCredit").hidden = !names.CoverLink;
         if (/^https:\/\//.test(names.CoverLink)) el("coverCredit").href = names.CoverLink;
         el("toggleIcon").setAttribute("d", state.playing ? PAUSE : PLAY);
@@ -179,7 +180,7 @@
     setInterval(() => { if (connected) showTime(); }, 500);
 
     el("cover").addEventListener("error", () => {
-        if (el("cover").getAttribute("src") !== "./cover/mcat.png") el("cover").src = "./cover/mcat.png";
+        if (!isLogo(el("cover"))) el("cover").src = coverSource("");
     });
     el("toggle").addEventListener("click", () => {
         if (state) { // shows the new button right away
